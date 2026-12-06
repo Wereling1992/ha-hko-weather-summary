@@ -1,0 +1,100 @@
+name: Update HKO Weather Warnings
+
+on:
+  schedule:
+    # Cron 設定：每日 UTC 時間 00:00 更新
+    - cron: "0 0 * * *"
+  workflow_dispatch:
+    inputs:
+      update_now:
+        description: "立即更新"
+        required: false
+        type: boolean
+        default: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install aiohttp
+
+      - name: Fetch HKO Weather Warnings
+        run: |
+          python << 'EOF'
+          import aiohttp
+          import xml.etree.ElementTree as ET
+          from datetime import datetime
+
+          HKO_RSS_URL = "https://rss.weather.gov.hk/rss/WeatherWarningSummaryv2.xml"
+
+          try:
+              with aiohttp.ClientSession() as session:
+                  async with session.get(HKO_RSS_URL, timeout=10) as response:
+                      response.raise_for_status()
+                      xml_data = await response.text()
+
+                  # 解析 XML 數據
+                  root = ET.fromstring(xml_data)
+                  warnings = []
+
+                  for item in root.findall(".//item"):
+                      title = item.find("title")
+                      if title is not None and title.text:
+                          warnings.append(title.text.strip())
+
+                  # 準備更新的 JSON 檔案
+                  current_time = datetime.now().isoformat()
+                  summary_data = {
+                      "warnings": warnings,
+                      "last_updated": current_time,
+                      "total_warnings": len(warnings)
+                  }
+
+                  output_file = "/__warnings.json"
+                  with open(output_file, 'w', encoding='utf-8') as f:
+                      import json
+                      json.dump(summary_data, f, ensure_ascii=False, indent=2)
+
+                  print(f"警告更新完成: {len(warnings)} 種警告")
+          except Exception as e:
+              print(f"獲取天氣警告時發生錯誤: {e}")
+
+          print("檢查 JSON 檔案內容...")
+          try:
+              with open("/__warnings.json", 'r', encoding='utf-8') as f:
+                  warnings_json = json.load(f)
+                  print(json.dumps(warnings_json, ensure_ascii=False, indent=2))
+          except Exception as e:
+              print(f"讀取檔案時發生錯誤: {e}")
+          EOF
+
+      - name: Display Warnings
+        run: |
+          if [ -f "__warnings.json" ]; then
+              echo "=== 當前警告狀態 ==="
+              cat __warnings.json
+              echo "==================="
+              npm pkg set version="1.0.$GITHUB_RUN_NUMBER"
+          else
+              echo "警告檔案不存在"
+          fi
+
+      - name: Create output artifact
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: weather-warnings
+          path: __warnings.json
+          retention-days: 3

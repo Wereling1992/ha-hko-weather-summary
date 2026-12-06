@@ -1,0 +1,11 @@
+{
+  "domain": "hko_weather",
+  "name": "HKO Weather Warning Summary",
+  "version": "1.0.0",
+  "documentation": "https://github.com/yourusername/ha-hko-weather-summary",
+  "issue_tracker": "https://github.com/yourusername/ha-hko-weather-summary/issues",
+  "codeowners": ["@yourusername"],
+  "config_flow": true,
+  "iot_class": "cloud_polling",
+  "requirements": []
+}
