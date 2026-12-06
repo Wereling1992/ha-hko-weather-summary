@@ -3,7 +3,7 @@
 Home Assistant 自定義整合，實時監控香港天文台（HKO）的天氣警告摘要。
 
 - 數據源：<https://rss.weather.gov.hk/rss/WeatherWarningSummaryv2.xml>
-- Domain：`sensor`
+- Platform：`sensor`（整合 domain：`hko_weather`）
 - 只使用 RSS 的「Name of Warning」欄位
 
 ## 功能

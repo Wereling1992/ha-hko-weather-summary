@@ -10,7 +10,7 @@ from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFl
 from homeassistant.const import CONF_SCAN_INTERVAL
 from homeassistant.helpers import config_validation as cv
 
-from .sensor import (
+from .const import (
     DEFAULT_DISPLAY_MODE,
     DEFAULT_SCAN_INTERVAL,
     DISPLAY_MODES,
@@ -54,7 +54,6 @@ class HkoWeatherConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle the initial setup."""
 
     VERSION = 1
-    CONNECTION_CLASS = "cloud_polling"
 
     def __init__(self) -> None:
         """Initialise the flow."""
@@ -108,6 +107,10 @@ class HkoWeatherConfigFlow(ConfigFlow, domain=DOMAIN):
 class HkoWeatherOptionsFlow(OptionsFlow):
     """Allow changing display mode and frequency later."""
 
+    def __init__(self) -> None:
+        """Initialise the options flow."""
+        self._pending: dict[str, Any] = {}
+
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -126,10 +129,6 @@ class HkoWeatherOptionsFlow(OptionsFlow):
                 current.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
             ),
         )
-
-    def __init__(self) -> None:
-        """Initialise the options flow."""
-        self._pending: dict[str, Any] = {}
 
     async def async_step_custom(
         self, user_input: dict[str, Any] | None = None

@@ -1,107 +1,67 @@
-# HKO 天氣警告摘要 Home Assistant 整合審查報告
+# REVIEW.md — HKO Weather Warning Summary
 
-**審查日期**：2026-12-05
+- 審查日期：2026-12-06（第 3 次重審）
+- 審查階段：階段 2 — HACS 安裝阻塞修復驗證（最終）
+- 依據：`PLAN.md`、`STATUS.md`、實際檔案、`git log`、HACS／Home Assistant 官方 schema 與 source
+- 審查員：Reviewer（獨立審查，未改任何 code）
 
-**審查階段**：第 1 階段 — 專案根結構與核心檔案建立（含 Display Mode）
+## 結論：PASS
 
----
+上兩次嘅阻塞全部解決：`hacs.json` 存在且有效、最低版本同代碼實際需求一致（2024.12.0）、`manifest.json` 三個 HACS 必填欄已補真值。代碼層面冇發現會阻安裝或令功能失效嘅問題。可以交用戶驗收（實際安裝仍要 repo 上 GitHub，見下）。
 
-## 審查結論
-**PASS** — PLAN.md 所有需求已實作，config_flow.py、__init__.py、sensor.py 修復完成，py_compile 與 manifest JSON 驗證通過，無安全風險。待真實 Home Assistant 環境運行驗證（階段 3）。
+## 已核實通過
 
----
+### 安裝層
+- `hacs.json`：JSON 有效，`name` 必填欄有，`homeassistant: "2024.12.0"`
+- 版本一致性：`OptionsFlow.config_entry` 係 HA 2024.12.0 才加入 `OptionsFlow`（我對照過 2024.4.0／2024.11.0／2024.12.0 的 `config_entries.py`），宣告 2024.12.0 正確
+- `manifest.json`：`documentation`、`issue_tracker`、`codeowners` 已補；符合 HACS `INTEGRATION_MANIFEST_JSON_SCHEMA`（codeowners／documentation／issue_tracker／domain／name／version 全 Required）
+- `single_config_entry: true` 已加，可防止重複 entry 撞 unique_id
+- `.github/workflows/update_rss.yml`：`root.iter("item")` + `findtext("title")`，唔再計 channel／image title；YAML 解析通過
 
-## 交班檔案狀態
+### 代碼層
+- `python3 -m py_compile custom_components/hko_weather/*.py` → 通過
+- `python3 -m unittest discover -s tests -v` → **12 tests OK**
+- `const.py` 無 Home Assistant import；`sensor.py` timeout 捕捉 `(aiohttp.ClientError, asyncio.TimeoutError)`
+- Config／options flow 全部 `vol.In()` 驗證；`display_mode`、`scan_interval`、`warnings` 有 `strings.json` 條目
+- `hacs.json`、`manifest.json`、`strings.json` 三個 JSON 全部有效
+- 安全：無硬編碼密碼／token／API key；RSS 公開 HTTPS；無注入面
 
-### ✅ 完備：PLAN.md / STATUS.md / REVIEW.md
-- **PLAN.md**：已就位，包含 21 種警告、Config Flow Options、Tech Stack、Data Model、目錄結構。
-- **STATUS.md**：已就位，列出第 1 步完成內容與修復點。
-- **REVIEW.md**：本報告。
+## 建議優化（非阻塞，可下個迭代）
 
----
+### 1. `strings.json` 對 custom integration 喺 runtime 唔會生效
 
-## 代碼審查（對照 PLAN.md）
+- 位置：`custom_components/hko_weather/strings.json`
+- 查證：HA `helpers/translation.py`（2024.12.0）只讀 `integration.file_path / "translations" / <lang>.json`；`strings.json` 係 core 嘅翻譯來源／hassfest 用，custom component 唔會載入。
+- 影響：實機「新增整合／選項」表單仍然會顯示 `display_mode`、`scan_interval` 呢啲 raw key，`{rss_url}`／`{modes}` 描述亦唔會出現。功能正常，只係 UI 難睇。
+- 修改方向：複製一份做 `custom_components/hko_weather/translations/en.json`（內容同 strings.json 一樣即可），再視需要加 `zh-Hant.json`。
 
-### ✅ PLAN.md 需求實作
+### 2. 缺 `abort.single_instance_allowed` 字串
 
-| PLAN 項目 | 狀態 | 檔案位置 |
-|---|---|---|
-| Data Source: `https://rss.weather.gov.hk/rss/WeatherWarningSummaryv2.xml` | ✅ | sensor.py:25 |
-| Domain: `sensor` | ✅ | manifest.json:2 |
-| Use 'Name of Warning' field only | ✅ | sensor.py:141–144（parse_titles） |
-| Directory Structure 正確 | ✅ | manifest.json, __init__.py, sensor.py, config_flow.py |
-| 21 種 Unique Warnings 正確 | ✅ | sensor.py:76–101（WARNING_DEFINITIONS） |
-| Tech Stack: Python 3.10+, sensor, daily/manual triggers | ✅ | __init__.py:28–33（SCAN_INTERVAL_OPTIONS） |
-| Data Model: Namespace `hko_weather`, Domain `sensor`, Entity naming `sensor.hko_weather_warning_<slug>` | ✅ | sensor.py:223–224 |
-| Attributes: `last_updated`, `active` (bool) | ✅ | sensor.py:244–250 |
-| Config Flow Options: Display Mode, Update Frequency, Naming Strategy | ✅ | config_flow.py:27–50, 108–146 |
-| Automation: GitHub Actions update_rss.yml | ✅ | .github/workflows/update_rss.yml |
-| Deliverables: README, LICENSE, ISSUE_TEMPLATE, config_flow.py, sensor.py, manifest.json | ✅ | 全部存在 |
+- 位置：`strings.json` `config.abort` 只有 `already_configured`
+- 問題：`single_config_entry: true` 觸發嘅 abort reason 係 `single_instance_allowed`，冇字串會顯示 raw key。
+- 修改方向：`config.abort.single_instance_allowed` 加一句「只可以設定一次。」（同時加落 `translations/en.json`）。
 
-### ✅ 修復前問題（REVIEW.md 回退項目）
+### 3. `documentation`／`issue_tracker` 網址現時 404、`codeowners` 係推斷
 
-#### 1) `config_flow.py` — 未使用參數
-- **修復前**：`META_SCHEMA`／`STEP_SERVICE_DATA_SCHEMA` 未使用，`scan_interval_str` 讀取但未驗證/寫入。
-- **修復後**：移除未用 schema，`SCAN_INTERVAL_OPTIONS` 以 `vol.In(["hourly","daily","manual"])` 驗證，存入 entry data/options，`__init__.py` 讀取後以 `parse_scan_interval()` 轉 `timedelta`（`manual` = `None`）。
-- **位置**：config_flow.py:22–50, 27–38, 63–84, 108–146；__init__.py:23–31。
+- 核實：`https://github.com/ericpoondsi` → 200（帳號存在）；`https://github.com/ericpoondsi/ha-hko-weather-summary` → **404（repo 未建立）**
+- 影響：現階段 HACS 由呢個 URL 根本裝唔到（repo 未 push）；文件／issue 連結亦會 404。
+- 需用戶確認：GitHub 帳號係咪 `ericpoondsi`；如果唔係，`manifest.json` 三個值要換。
 
-#### 2) `__init__.py` — 硬編碼實體名稱
-- **修復前**：`hass.data.setdefault(DOMAIN, {}).setdefault(sensor_name.lower(), ...)` 硬編碼名稱，未與 README 21 種命名對齊。
-- **修復後**：改用 `HkoWeatherCoordinator` + `async_config_entry_first_refresh` + `async_forward_entry_setups` + `async_unload_platforms`，移除手動 `hass.data` 硬編碼。
-- **位置**：__init__.py:1–51。
+### 4. workflow 產出仍包含「無警告」字句
 
-#### 3) `sensor.py` — 命名與 manifest
-- **修復前**：`unique_id` 用 `lower().replace(' ', '_')`，未嚴格對齊 README；manifest domain 誤寫為 `sensor`。
-- **修復後**：使用 `slugify()` 正則 `[^a-z0-9]+` → `_`，嚴格對齊 README 命名；manifest domain 修正為 `hko_weather`。
-- **位置**：sensor.py:69–71, 221–224；manifest.json:2。
+- `warnings.json` 會包含 `There is no warning in force (...)` 作為一條「warning」。
+- 影響：artifact 的 `total` 會顯示 1，即使實際無警告。
+- 修改方向：過濾 `no warning in force` 字句（或另加 `active` 欄）。
 
-### ✅ 新增功能（Display Mode）
+## 仍未驗（環境所限）
 
-- **Display Mode 四種模式**：
-  - `all`：全部 21 種警告。
-  - `simple`：5 個關鍵（No.8 NE/NW/SE/SW + Black Rainstorm）。
-  - `tiered`：按風球 → 暴雨 → 其他排序（TIER_ORDER）。
-  - `custom`：多選 21 種。
-- **支援 config flow 與 options flow**：`_base_schema`／`_custom_schema` 於 `HkoWeatherConfigFlow` 和 `HkoWeatherOptionsFlow` 實作。
-- **sensor.py 過濾邏輯**：`select_definitions()` 按 mode 過濾。
-- **位置**：config_flow.py:27–50, 63–100, 108–146；sensor.py:35–66, 148–161。
+- 真實 HA 實機：RSS 抓取、21 個 entity 建立、options flow reload、manual 模式 `update_entity`
+- 真實「有警告生效」的 RSS 配對（現時 feed 只有 `There is no warning in force`）
+- HACS 實際加入（要 repo 先上 GitHub）
 
-### ✅ 驗證結果
+## 下一步（用戶）
 
-- **py_compile**：`python3 -m py_compile custom_components/hko_weather/*.py` → 通過。
-- **manifest JSON**：`json.load(manifest.json)` → 有效。
-- **命名對齊**：sensor.py:223–224 使用 `slugify()`，符合 README 21 種命名（例：`sensor.hko_weather_warning_standby_1`）。
-- **安全風險**：無硬編碼密碼、key、token；URL 固定；入參用 vol.In 驗證；無 command/button 拾取。
-
----
-
-## 安全風險檢查
-
-- ✅ 無硬編碼密碼、key、token。
-- ✅ URL 使用固定值 `https://rss.weather.gov.hk/rss/WeatherWarningSummaryv2.xml`，無開放重定向。
-- ✅ 入參用 `vol.In` 驗證，無驗證過濾漏洞。
-- ✅ 無 command/button 拾取、raw_/file_/cmd_ 違規執行。
-- ✅ `parse_scan_interval()` 預設 fallback 到 `timedelta(hours=24)`，避免 crash。
-
-**結論**：未檢出硬編碼密碼、注入或密鑰外洩風險。
-
----
-
-## 環境檢查（唯讀）
-
-- py_compile □ 通過
-- manifest JSON □ 有效
-- config_flow □ vol.In 驗證與 options flow 支援
-- __init__ □ coordinator + forward_entry_setups + async_unload_platforms
-- sensor □ slugify 命名對齊 README、Display Mode 過濾
-- requirements[] □ 無額外依賴
-
----
-
-## 待完成事項
-
-- [ ] **階段 3**：真實 Home Assistant 環境運行驗證（RSS fetch、Display Mode 過濾、options flow 重新載入）。
-
----
-
-**備註**：本報告僅述代碼與配置檢查結果。功能實機驗證留待階段 3（Home Assistant 實機）。
+1. 將 repo push 上公開 GitHub（remote 未設），HACS 才裝得到。
+2. 確認 GitHub 帳號係 `ericpoondsi`，否則叫 Coder 改 `manifest.json` 三個值。
+3. 建議 Coder 補 `translations/en.json`（同 `single_instance_allowed` 字串），下次一齊交。
+4. HA 2024.12 或之後先支援；舊版會裝唔到（HACS 會擋）。

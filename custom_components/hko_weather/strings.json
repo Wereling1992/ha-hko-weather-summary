@@ -1,0 +1,49 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "HKO Weather Warning Summary",
+        "description": "Monitor Hong Kong Observatory weather warnings.\nRSS: {rss_url}\nDisplay modes: {modes}",
+        "data": {
+          "display_mode": "Display mode",
+          "scan_interval": "Update frequency"
+        },
+        "data_description": {
+          "display_mode": "All 21 / Simple (5 key) / Tiered / User Custom",
+          "scan_interval": "hourly / daily / manual"
+        }
+      },
+      "custom": {
+        "title": "Select warnings",
+        "data": {
+          "warnings": "Warnings to monitor"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "This integration is already configured.",
+      "single_instance_allowed": "Only one HKO Weather Warning Summary instance is allowed."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "HKO Weather Warning Summary options",
+        "data": {
+          "display_mode": "Display mode",
+          "scan_interval": "Update frequency"
+        },
+        "data_description": {
+          "display_mode": "All 21 / Simple (5 key) / Tiered / User Custom",
+          "scan_interval": "hourly / daily / manual"
+        }
+      },
+      "custom": {
+        "title": "Select warnings",
+        "data": {
+          "warnings": "Warnings to monitor"
+        }
+      }
+    }
+  }
+}

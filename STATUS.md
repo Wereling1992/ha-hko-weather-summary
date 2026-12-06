@@ -8,40 +8,62 @@
 | 階段 | 內容 | 狀態 |
 |---|---|---|
 | 1 | 專案結構與核心檔案 | ✅ 完成 |
-| 2 | Reviewer 審查（REVIEW.md） | ⏳ 待審 |
+| 2 | Reviewer 審查 → 修復 → PASS | ✅ PASS（2026-12-06 第 3 次重審） |
 | 3 | 部署驗證（Home Assistant 實機） | ⏸️ 待開始 |
 
-## 第 1 步完成內容
+## 階段 2 PASS 後收尾（2026-12-06）
 
-### 檔案
-- `custom_components/hko_weather/manifest.json` — domain `hko_weather`、`config_flow: true`、`iot_class: cloud_polling`
-- `custom_components/hko_weather/__init__.py` — coordinator 建立、sensor platform forward、options 更新自動 reload
-- `custom_components/hko_weather/sensor.py` — RSS fetch/parse、21 種 warning、entity 命名對齊 README
-- `custom_components/hko_weather/config_flow.py` — Display Mode（`all` / `simple` / `tiered` / `custom`）＋更新頻率（`hourly` / `daily` / `manual`）驗證，custom mode 多選 21 種，options flow 同樣支援
-- `README.md`、`LICENSE`（MIT）、`ISSUE_TEMPLATE.md`
-- `.github/workflows/update_rss.yml` — Cron 每日抓取
+- 新增 `custom_components/hko_weather/translations/en.json`（HA runtime 實際讀取翻譯檔）。
+- `strings.json` / `translations/en.json` 補 `config.abort.single_instance_allowed`。
+- `update_rss.yml` 過濾 "There is no warning in force" placeholder，唔計入 total。
+- 待用戶：建立 GitHub repo 並 push（`documentation` URL 現時 404）；確認 `@ericpoondsi` 是否正確 codeowner。
 
-### 命名對齊（README 21 種）
-Entity id 由 `hko_weather_warning_<slug>` 產生，例如：
-- `sensor.hko_weather_warning_standby_1`
-- `sensor.hko_weather_warning_strong_wind_3`
-- `sensor.hko_weather_warning_no_8_ne`
-- `sensor.hko_weather_warning_amber_rainstorm`
-- `sensor.hko_weather_warning_black_rainstorm`
-- `sensor.hko_weather_warning_thunderstorm`
+## 第 2 次重審修復（2026-12-06）
 
-### Loop 修正（對應 REVIEW.md）
-- `config_flow.py`：移除未使用 `META_SCHEMA`／`STEP_SERVICE_DATA_SCHEMA`；`scan_interval` 以 `vol.In(["hourly","daily","manual"])` 驗證，存 entry data/options，`__init__` 讀取後轉 `timedelta` 交 coordinator（`manual` = `update_interval=None`）。
-- Display Mode（PLAN 要求）：`all`（21 種）／`simple`（5 個關鍵：No.8 NE/NW/SE/SW + Black Rainstorm）／`tiered`（按風球→暴雨排序）／`custom`（多選 21 種）。於 config flow 及 options flow 實作。
-- `__init__.py`：改為建 `HkoWeatherCoordinator`、`async_forward_entry_setups`、`async_unload_platforms`，不再手動 set `hass.data` 硬編碼 name。
-- `sensor.py`：`_attr_suggested_object_id` / `unique_id` 用 `slugify()` 對齊 README 命名。
+1. **版本宣告**：`hacs.json` → `homeassistant: 2024.12.0`（`OptionsFlow.config_entry` property 是 2024.12 才加入）。
+2. **manifest 必填欄位**：補回 `documentation` / `issue_tracker` / `codeowners: ["@ericpoondsi"]`（真 URL，非 placeholder）；另加 `single_config_entry: true` 防重複設定。
+3. **strings.json**：新增，設定／選項表單有英文標籤，唔會顯示 raw key。
+4. **workflow**：只掃 `<item><title>`，唔再計入 channel／image title。
 
-### 執行與測試
+## 階段 2 FAIL 修復（2026-12-06）
+
+### 嚴重
+1. **補 `hacs.json`**（repo 根目錄）：`name` + `homeassistant: 2024.4.0`（`ConfigFlowResult` 需 2024.4+）。`custom_components/hko_weather/` 已在根目錄。
+2. **補 `.github/workflows/update_rss.yml`**：Cron 每日抓 RSS、產生 `warnings.json` artifact。
+
+### 程式碼
+3. **重構**：純函數／常數抽去 `custom_components/hko_weather/const.py`（無 HA import，可獨立測試）；`sensor.py`（coordinator + entity）、`config_flow.py`、`__init__.py` 從 `const.py` 引用。
+4. **timeout 例外**：`sensor.py` 改 `except (aiohttp.ClientError, asyncio.TimeoutError)`。
+5. **死 code**：刪 `CONNECTION_CLASS`；`parse_scan_interval` 只認 `hourly/daily/manual`（未知 fallback daily）；`OptionsFlow.__init__` 移去 class 頂。
+6. **manifest.json**：移除 `documentation` / `issue_tracker` / `codeowners` placeholder（`yourusername`），保留 `domain` / `name` / `version` / `config_flow` / `iot_class` / `requirements`。
+
+### 檔案整理
+7. `ISSUE_TEMPLATE.md` → `.github/ISSUE_TEMPLATE/bug_report.md` + `feature_request.md`（含 front-matter）。
+8. README 第 6 行改為「Platform: `sensor`（整合 domain：`hko_weather`）」。
+9. 加 `.gitignore`；刪 `.DS_Store`、`__pycache__`。
+
+### 測試
+- 新增 `tests/test_const.py`（stdlib unittest）：
+  - `parse_titles`（正常／壞 XML）
+  - `is_warning_active`（21 條真實 HKO title 全部命中、無交叉誤配）
+  - `select_definitions`（all=21 / simple=5 / custom 過濾 / tiered 排序）
+  - `slugify`（Standby #1 → standby_1、No.8 NE → no_8_ne）
+  - `parse_scan_interval`（hourly/daily/manual、未知 fallback daily）
+- 結果：`python3 -m unittest discover -s tests -v` → **12 tests OK**
+- `python3 -m py_compile custom_components/hko_weather/*.py` → 通過
+
+### Git
+- 已 `git init` + initial commit（本地，未設 remote）。
+
+## 仍未解決 / 需其他人處理
+- **PLAN.md Scope 寫「Domain: sensor」**：正確應為整合 domain `hko_weather`（`sensor` 只是 platform）。依鐵律我唔改 PLAN.md，需 Planner 更新或由用戶拍板。
+- **GitHub 發佈**：HACS 只能由公開 GitHub repo 安裝；本機冇 `gh`，remote 及 push 需用戶提供 GitHub 帳號／remote。
+- **HA 實機驗證**：未在真實 Home Assistant 運行。
+
+## 執行與安裝
 ```bash
-# 語法檢查
-python3 -m py_compile custom_components/hko_weather/*.py
+python3 -m unittest discover -s tests -v
+# 手動安裝：
+cp -R custom_components/hko_weather ~/.homeassistant/custom_components/
 ```
-實機安裝：複製 `custom_components/hko_weather` 到 Home Assistant 的 `custom_components/`，重啟，於「設定 → 整合 → 新增整合」搜尋「HKO Weather Warning Summary」。
-
-## 待驗證
-- 未在真實 Home Assistant 環境運行（無 HA 實機），功能驗證留待階段 3。
+HACS：將 GitHub repo 加入 HACS 自訂儲存庫（類別 Integration）→ 搜尋「HKO Weather Warning Summary」。

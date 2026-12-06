@@ -8,12 +8,8 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_SCAN_INTERVAL
 from homeassistant.core import HomeAssistant
 
-from .sensor import (
-    DEFAULT_SCAN_INTERVAL,
-    DOMAIN,
-    HkoWeatherCoordinator,
-    parse_scan_interval,
-)
+from .const import DEFAULT_SCAN_INTERVAL, DOMAIN, parse_scan_interval
+from .sensor import HkoWeatherCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
