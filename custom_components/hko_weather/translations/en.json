@@ -9,14 +9,14 @@
           "scan_interval": "Update frequency"
         },
         "data_description": {
-          "display_mode": "All 21 / Simple (5 key) / Tiered / User Custom",
+          "display_mode": "All 11 / Simple (typhoon, rainstorm, fire) / Tiered / User Custom",
           "scan_interval": "hourly / daily / manual"
         }
       },
       "custom": {
-        "title": "Select warnings",
+        "title": "Select sensors",
         "data": {
-          "warnings": "Warnings to monitor"
+          "sensors": "Sensors to monitor"
         }
       }
     },
@@ -34,16 +34,31 @@
           "scan_interval": "Update frequency"
         },
         "data_description": {
-          "display_mode": "All 21 / Simple (5 key) / Tiered / User Custom",
+          "display_mode": "All 11 / Simple (typhoon, rainstorm, fire) / Tiered / User Custom",
           "scan_interval": "hourly / daily / manual"
         }
       },
       "custom": {
-        "title": "Select warnings",
+        "title": "Select sensors",
         "data": {
-          "warnings": "Warnings to monitor"
+          "sensors": "Sensors to monitor"
         }
       }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "typhoon_signal": {"name": "Typhoon Signal"},
+      "rainstorm": {"name": "Rainstorm"},
+      "fire_danger": {"name": "Fire Danger"},
+      "thunderstorm": {"name": "Thunderstorm"},
+      "landslip": {"name": "Landslip"},
+      "strong_monsoon": {"name": "Strong Monsoon"},
+      "frost": {"name": "Frost"},
+      "cold": {"name": "Cold"},
+      "very_hot": {"name": "Very Hot"},
+      "tsunami": {"name": "Tsunami"},
+      "flooding": {"name": "Flooding in Northern New Territories"}
     }
   }
 }

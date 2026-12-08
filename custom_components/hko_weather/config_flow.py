@@ -1,4 +1,4 @@
-"""HKO Weather Warning Summary config flow."""
+"""HKO Weather Warning Summary config flow (11 merged sensors)."""
 
 from __future__ import annotations
 
@@ -16,12 +16,14 @@ from .const import (
     DISPLAY_MODES,
     DOMAIN,
     SCAN_INTERVAL_OPTIONS,
-    WARNING_DEFINITIONS,
+    SENSOR_KEYS,
+    WARNING_SENSORS,
 )
 
 FREQUENCY_OPTIONS = list(SCAN_INTERVAL_OPTIONS)
 DISPLAY_MODE_OPTIONS = list(DISPLAY_MODES)
-WARNING_NAMES = [name for name, _keywords in WARNING_DEFINITIONS]
+NAME_TO_KEY = {d.name: d.key for d in WARNING_SENSORS}
+SENSOR_NAME_OPTIONS = list(NAME_TO_KEY)
 
 
 def _base_schema(default_mode: str, default_frequency: str) -> vol.Schema:
@@ -38,22 +40,28 @@ def _base_schema(default_mode: str, default_frequency: str) -> vol.Schema:
     )
 
 
-def _custom_schema(default_warnings: list[str] | None) -> vol.Schema:
-    """Build the custom warning multi-select."""
+def _custom_schema(default_keys: list[str] | None) -> vol.Schema:
+    """Build the multi-select for the custom display mode (by friendly name)."""
+    wanted = set(default_keys or SENSOR_KEYS)
+    defaults = [d.name for d in WARNING_SENSORS if d.key in wanted]
     return vol.Schema(
         {
-            vol.Required(
-                "warnings",
-                default=default_warnings or WARNING_NAMES,
-            ): vol.All(cv.ensure_list, [vol.In(WARNING_NAMES)]),
+            vol.Required("sensors", default=defaults): vol.All(
+                cv.ensure_list, [vol.In(SENSOR_NAME_OPTIONS)]
+            ),
         }
     )
+
+
+def _names_to_keys(names: list[str]) -> list[str]:
+    """Convert friendly names back to stable sensor keys."""
+    return [NAME_TO_KEY[name] for name in names]
 
 
 class HkoWeatherConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle the initial setup."""
 
-    VERSION = 1
+    VERSION = 2
 
     def __init__(self) -> None:
         """Initialise the flow."""
@@ -64,7 +72,6 @@ class HkoWeatherConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Ask for display mode and update frequency."""
         if user_input is not None:
-            # Both values were validated by vol.In.
             if user_input["display_mode"] == "custom":
                 self._pending = user_input
                 return await self.async_step_custom()
@@ -85,9 +92,12 @@ class HkoWeatherConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_custom(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Let the user pick which of the 21 warnings to expose."""
+        """Let the user pick which merged sensors to expose."""
         if user_input is not None:
-            data = {**self._pending, "warnings": list(user_input["warnings"])}
+            data = {
+                **self._pending,
+                "sensors": _names_to_keys(list(user_input["sensors"])),
+            }
             return self.async_create_entry(
                 title="HKO Weather Warning Summary",
                 data=data,
@@ -133,13 +143,16 @@ class HkoWeatherOptionsFlow(OptionsFlow):
     async def async_step_custom(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Pick warnings for custom mode."""
+        """Pick sensors for custom mode."""
         if user_input is not None:
-            data = {**self._pending, "warnings": list(user_input["warnings"])}
+            data = {
+                **self._pending,
+                "sensors": _names_to_keys(list(user_input["sensors"])),
+            }
             return self.async_create_entry(title="", data=data)
 
         current = {**self.config_entry.data, **self.config_entry.options}
         return self.async_show_form(
             step_id="custom",
-            data_schema=_custom_schema(current.get("warnings")),
+            data_schema=_custom_schema(current.get("sensors")),
         )

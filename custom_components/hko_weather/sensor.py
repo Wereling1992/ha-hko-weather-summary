@@ -9,6 +9,7 @@ from datetime import timedelta
 
 import aiohttp
 
+from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import (
@@ -22,10 +23,11 @@ from .const import (
     DEFAULT_DISPLAY_MODE,
     DOMAIN,
     HKO_RSS_URL,
-    is_warning_active,
+    NONE,
+    SensorDefinition,
     parse_titles,
-    select_definitions,
-    slugify,
+    resolve_state,
+    select_sensors,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -73,33 +75,32 @@ class HkoWeatherCoordinator(DataUpdateCoordinator[HkoWeatherData]):
         )
 
 
-class HkoWeatherWarningSensor(CoordinatorEntity[HkoWeatherCoordinator]):
-    """One sensor per HKO warning type."""
+class HkoWeatherWarningSensor(CoordinatorEntity[HkoWeatherCoordinator], SensorEntity):
+    """One merged warning sensor (enum)."""
 
-    _attr_has_entity_name = False
-    _attr_icon = "mdi:weather-alert"
+    _attr_has_entity_name = True
+    _attr_device_class = SensorDeviceClass.ENUM
 
     def __init__(
         self,
         coordinator: HkoWeatherCoordinator,
-        friendly_name: str,
-        keywords: tuple[str, ...],
+        definition: SensorDefinition,
     ) -> None:
         """Initialise the sensor."""
         super().__init__(coordinator)
-        self._friendly_name = friendly_name
-        self._keywords = keywords
-        slug = slugify(friendly_name)
-        self._attr_name = f"HKO Weather Warning {friendly_name}"
-        self._attr_unique_id = f"hko_weather_warning_{slug}"
-        self._attr_suggested_object_id = f"hko_weather_warning_{slug}"
+        self._definition = definition
+        self._attr_translation_key = definition.key
+        self._attr_unique_id = f"hko_weather_{definition.key}"
+        self._attr_suggested_object_id = f"hko_weather_{definition.key}"
+        self._attr_options = list(definition.states)
+        self._attr_icon = definition.icon
 
     @property
-    def _active(self) -> bool:
+    def _state(self) -> str:
         data = self.coordinator.data
         if data is None:
-            return False
-        return is_warning_active(self._keywords, data.titles)
+            return NONE
+        return resolve_state(self._definition, data.titles)
 
     @property
     def available(self) -> bool:
@@ -107,16 +108,16 @@ class HkoWeatherWarningSensor(CoordinatorEntity[HkoWeatherCoordinator]):
         return self.coordinator.last_update_success
 
     @property
-    def native_value(self) -> str | None:
-        """Return 'Active' when issued, otherwise None (inactive)."""
-        return "Active" if self._active else None
+    def native_value(self) -> str:
+        """Return the merged state string."""
+        return self._state
 
     @property
     def extra_state_attributes(self) -> dict[str, str | bool | None]:
         """Return the PLAN attributes."""
         data = self.coordinator.data
         return {
-            "active": self._active,
+            "active": self._state != NONE,
             "last_updated": data.last_updated if data else None,
         }
 
@@ -131,10 +132,10 @@ async def async_setup_entry(
 
     options = {**config_entry.data, **config_entry.options}
     display_mode = options.get("display_mode", DEFAULT_DISPLAY_MODE)
-    custom_names = options.get("warnings")
+    custom_keys = options.get("sensors")
 
-    definitions = select_definitions(display_mode, custom_names)
+    definitions = select_sensors(display_mode, custom_keys)
     async_add_entities(
-        HkoWeatherWarningSensor(coordinator, name, keywords)
-        for name, keywords in definitions
+        HkoWeatherWarningSensor(coordinator, definition)
+        for definition in definitions
     )
