@@ -1,7 +1,7 @@
 {
   "domain": "hko_weather",
   "name": "HKO Weather Warning Summary",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "documentation": "https://github.com/Wereling1992/ha-hko-weather-summary",
   "issue_tracker": "https://github.com/Wereling1992/ha-hko-weather-summary/issues",
   "codeowners": [
