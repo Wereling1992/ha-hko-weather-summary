@@ -1,12 +1,11 @@
 {
   "domain": "hko_weather",
   "name": "HKO Weather Warning Summary",
-  "version": "1.1.0",
-  "documentation": "https://github.com/ericpoondsi/ha-hko-weather-summary",
-  "issue_tracker": "https://github.com/ericpoondsi/ha-hko-weather-summary/issues",
-  "codeowners": ["@ericpoondsi"],
+  "version": "1.0.0",
+  "documentation": "https://github.com/yourusername/ha-hko-weather-summary",
+  "issue_tracker": "https://github.com/yourusername/ha-hko-weather-summary/issues",
+  "codeowners": ["@yourusername"],
   "config_flow": true,
   "iot_class": "cloud_polling",
-  "requirements": [],
-  "single_config_entry": true
+  "requirements": []
 }
