@@ -1,52 +1,22 @@
 """Constants and pure helpers for HKO Weather Warning Summary.
 
-Eleven merged sensors per PLAN.md. This module has no Home Assistant
-imports so it can be unit tested without a running Home Assistant.
+Eleven merged sensors per PLAN.md v2.0.0, always exposed. This module has
+no Home Assistant or aiohttp imports so it can be unit tested without a
+running Home Assistant.
 """
 
 from __future__ import annotations
 
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import timedelta
+from typing import Mapping
 
 DOMAIN = "hko_weather"
 HKO_RSS_URL = "https://rss.weather.gov.hk/rss/WeatherWarningSummaryv2.xml"
 
-# Update-frequency presets (PLAN: daily default / hourly / manual).
-SCAN_INTERVAL_OPTIONS: dict[str, timedelta | None] = {
-    "hourly": timedelta(hours=1),
-    "daily": timedelta(hours=24),
-    "manual": None,
-}
-DEFAULT_SCAN_INTERVAL = "daily"
-
-# Display modes (PLAN section 3).
-DISPLAY_MODES: dict[str, str] = {
-    "all": "All 11",
-    "simple": "Simple (3 key)",
-    "tiered": "Tiered",
-    "custom": "User Custom",
-}
-DEFAULT_DISPLAY_MODE = "all"
-
-# Keys used by Simple mode.
-SIMPLE_KEYS: tuple[str, ...] = ("typhoon_signal", "rainstorm", "fire_danger")
-
-# Tier order (also the definition order below).
-TIER_ORDER: tuple[str, ...] = (
-    "typhoon_signal",
-    "rainstorm",
-    "fire_danger",
-    "flooding",
-    "thunderstorm",
-    "landslip",
-    "strong_monsoon",
-    "frost",
-    "cold",
-    "very_hot",
-    "tsunami",
-)
+# Fixed automatic polling: every 60 seconds with HTTP conditional GET.
+POLL_INTERVAL = timedelta(seconds=60)
 
 NONE = "none"
 ACTIVE = "active"
@@ -201,13 +171,6 @@ WARNING_SENSORS: tuple[SensorDefinition, ...] = (
 SENSOR_KEYS: tuple[str, ...] = tuple(d.key for d in WARNING_SENSORS)
 
 
-def parse_scan_interval(value: str | None) -> timedelta | None:
-    """Map a stored frequency value to a timedelta (None = manual)."""
-    if value in SCAN_INTERVAL_OPTIONS:
-        return SCAN_INTERVAL_OPTIONS[value]
-    return SCAN_INTERVAL_OPTIONS[DEFAULT_SCAN_INTERVAL]
-
-
 def parse_titles(xml_data: str) -> list[str]:
     """Extract warning titles from the HKO RSS XML."""
     try:
@@ -240,18 +203,66 @@ def resolve_state(definition: SensorDefinition, titles: list[str]) -> str:
     return NONE
 
 
-def select_sensors(
-    display_mode: str, custom_keys: list[str] | None = None
-) -> list[SensorDefinition]:
-    """Return the sensors to expose for a display mode."""
-    if display_mode == "simple":
-        return [d for d in WARNING_SENSORS if d.key in SIMPLE_KEYS]
-    if display_mode == "custom":
-        wanted = set(custom_keys or [])
-        return [d for d in WARNING_SENSORS if d.key in wanted]
-    # "all" and "tiered" both expose all ten; tiered keeps TIER_ORDER.
-    if display_mode == "tiered":
-        return sorted(
-            WARNING_SENSORS, key=lambda d: TIER_ORDER.index(d.key)
-        )
-    return list(WARNING_SENSORS)
+def _header(headers: Mapping[str, str], name: str) -> str | None:
+    """Return a header value using a case-insensitive lookup."""
+    wanted = name.lower()
+    for key, value in headers.items():
+        if key.lower() == wanted:
+            return value
+    return None
+
+
+@dataclass
+class ConditionalFeedCache:
+    """Cache backing HTTP conditional GET for the HKO RSS feed.
+
+    Tracks the validators plus the last parsed payload so a 304 Not Modified
+    response can reuse data without re-parsing XML or touching last_updated.
+    """
+
+    etag: str | None = None
+    last_modified: str | None = None
+    titles: list[str] = field(default_factory=list)
+    last_updated: str | None = None
+    has_data: bool = False
+
+    def request_headers(self) -> dict[str, str]:
+        """Build conditional request headers from the cached validators."""
+        headers: dict[str, str] = {}
+        if self.etag:
+            headers["If-None-Match"] = self.etag
+        if self.last_modified:
+            headers["If-Modified-Since"] = self.last_modified
+        return headers
+
+    def handle_response(
+        self,
+        status: int,
+        headers: Mapping[str, str],
+        body: str | None,
+        now_iso: str,
+    ) -> "ConditionalFeedCache":
+        """Apply an HTTP response to the cache and return it."""
+        if status == 304:
+            if not self.has_data:
+                raise ValueError(
+                    "Received 304 Not Modified without cached feed data"
+                )
+            # Reuse the previous titles and last_updated; only refresh validators.
+            etag = _header(headers, "ETag")
+            last_modified = _header(headers, "Last-Modified")
+            if etag:
+                self.etag = etag
+            if last_modified:
+                self.last_modified = last_modified
+            return self
+
+        if status == 200:
+            self.titles = parse_titles(body or "")
+            self.etag = _header(headers, "ETag")
+            self.last_modified = _header(headers, "Last-Modified")
+            self.last_updated = now_iso
+            self.has_data = True
+            return self
+
+        raise ValueError(f"Unexpected HTTP status {status} from HKO RSS feed")

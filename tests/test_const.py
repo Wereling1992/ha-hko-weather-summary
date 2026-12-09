@@ -50,15 +50,25 @@ OLD_21_TITLES = {
 
 NO_WARNING = "There is no warning in force"
 
+XML_SAMPLE = (
+    "<rss><channel><item><title>Amber Rainstorm Warning</title></item>"
+    "<item><title>  Tsunami Warning  </title></item></channel></rss>"
+)
+
+
+class TestFixedElevenSensors(unittest.TestCase):
+    def test_eleven_unique_sensors_in_canonical_order(self):
+        keys = [d.key for d in const.WARNING_SENSORS]
+        self.assertEqual(len(keys), 11)
+        self.assertEqual(len(set(keys)), 11)
+        self.assertEqual(tuple(keys), const.SENSOR_KEYS)
+        self.assertEqual(len(const.SENSOR_KEYS), 11)
+
 
 class TestParseTitles(unittest.TestCase):
     def test_parses_item_titles(self):
-        xml = (
-            "<rss><channel><item><title>Amber Rainstorm Warning</title></item>"
-            "<item><title>  Tsunami Warning  </title></item></channel></rss>"
-        )
         self.assertEqual(
-            const.parse_titles(xml), ["Amber Rainstorm Warning", "Tsunami Warning"]
+            const.parse_titles(XML_SAMPLE), ["Amber Rainstorm Warning", "Tsunami Warning"]
         )
 
     def test_invalid_xml_returns_empty(self):
@@ -81,10 +91,7 @@ class TestSingleWarning(unittest.TestCase):
             }
             non_none = {k: v for k, v in active.items() if v != "none"}
             with self.subTest(title=title):
-                if key is None:
-                    self.assertEqual(non_none, {})
-                else:
-                    self.assertEqual(non_none, {key: expected})
+                self.assertEqual(non_none, {key: expected})
 
 
 class TestPriority(unittest.TestCase):
@@ -187,42 +194,87 @@ class TestFlooding(unittest.TestCase):
         )
 
 
-class TestDisplayModes(unittest.TestCase):
-    def test_all_returns_eleven(self):
-        sensors = const.select_sensors("all")
-        self.assertEqual(len(sensors), 11)
-        self.assertEqual([s.key for s in sensors], list(const.SENSOR_KEYS))
+class TestConditionalGet(unittest.TestCase):
+    def test_initial_cache_sends_no_conditional_headers(self):
+        cache = const.ConditionalFeedCache()
+        self.assertEqual(cache.request_headers(), {})
 
-    def test_simple_returns_three(self):
-        keys = [s.key for s in const.select_sensors("simple")]
-        self.assertEqual(
-            set(keys), {"typhoon_signal", "rainstorm", "fire_danger"}
+    def test_200_stores_validators_and_headers(self):
+        cache = const.ConditionalFeedCache()
+        cache.handle_response(
+            200,
+            {"ETag": '"abc"', "Last-Modified": "Wed, 09 Dec 2026 00:00:00 GMT"},
+            XML_SAMPLE,
+            "2026-12-09T08:00:00+08:00",
         )
-        self.assertEqual(len(keys), 3)
-
-    def test_tiered_order(self):
-        keys = [s.key for s in const.select_sensors("tiered")]
-        self.assertEqual(tuple(keys), const.TIER_ORDER)
-
-    def test_custom_filters(self):
-        keys = [s.key for s in const.select_sensors("custom", ["tsunami", "rainstorm"])]
-        self.assertEqual(keys, ["rainstorm", "tsunami"])
-
-    def test_unknown_mode_returns_all(self):
-        self.assertEqual(len(const.select_sensors("bogus")), 11)
-
-
-class TestScanInterval(unittest.TestCase):
-    def test_known_values(self):
-        self.assertEqual(const.parse_scan_interval("hourly").total_seconds(), 3600)
-        self.assertEqual(const.parse_scan_interval("daily").total_seconds(), 86400)
-        self.assertIsNone(const.parse_scan_interval("manual"))
-
-    def test_unknown_falls_back_to_daily(self):
         self.assertEqual(
-            const.parse_scan_interval("30m").total_seconds(),
-            const.SCAN_INTERVAL_OPTIONS["daily"].total_seconds(),
+            cache.titles, ["Amber Rainstorm Warning", "Tsunami Warning"]
         )
+        self.assertEqual(cache.last_updated, "2026-12-09T08:00:00+08:00")
+        self.assertTrue(cache.has_data)
+        self.assertEqual(
+            cache.request_headers(),
+            {
+                "If-None-Match": '"abc"',
+                "If-Modified-Since": "Wed, 09 Dec 2026 00:00:00 GMT",
+            },
+        )
+
+    def test_304_reuses_titles_and_last_updated(self):
+        cache = const.ConditionalFeedCache()
+        cache.handle_response(
+            200,
+            {"ETag": '"abc"'},
+            XML_SAMPLE,
+            "2026-12-09T08:00:00+08:00",
+        )
+        cache.handle_response(
+            304, {}, "<rss><channel><item><title>Bogus</title></item></channel></rss>",
+            "2026-12-09T09:00:00+08:00",
+        )
+        self.assertEqual(
+            cache.titles, ["Amber Rainstorm Warning", "Tsunami Warning"]
+        )
+        self.assertEqual(cache.last_updated, "2026-12-09T08:00:00+08:00")
+
+    def test_304_refreshes_validators_when_present(self):
+        cache = const.ConditionalFeedCache()
+        cache.handle_response(200, {"ETag": '"old"'}, XML_SAMPLE, "t1")
+        cache.handle_response(
+            304, {"etag": '"new"', "last-modified": "Wed, 09 Dec 2026 01:00:00 GMT"},
+            None,
+            "t2",
+        )
+        self.assertEqual(cache.etag, '"new"')
+        self.assertEqual(
+            cache.last_modified, "Wed, 09 Dec 2026 01:00:00 GMT"
+        )
+        self.assertEqual(cache.last_updated, "t1")
+
+    def test_subsequent_200_replaces_cached_data(self):
+        cache = const.ConditionalFeedCache()
+        cache.handle_response(200, {"ETag": '"a"'}, XML_SAMPLE, "t1")
+        cache.handle_response(
+            200,
+            {
+                "ETag": '"b"',
+                "Last-Modified": "Wed, 09 Dec 2026 02:00:00 GMT",
+            },
+            "<rss><channel><item><title>Red Fire Danger Warning</title></item>"
+            "</channel></rss>",
+            "t2",
+        )
+        self.assertEqual(cache.titles, ["Red Fire Danger Warning"])
+        self.assertEqual(cache.last_updated, "t2")
+        self.assertEqual(cache.etag, '"b"')
+        self.assertEqual(
+            cache.last_modified, "Wed, 09 Dec 2026 02:00:00 GMT"
+        )
+
+    def test_304_without_cache_raises(self):
+        cache = const.ConditionalFeedCache()
+        with self.assertRaises(ValueError):
+            cache.handle_response(304, {}, None, "t1")
 
 
 class TestDefinitions(unittest.TestCase):

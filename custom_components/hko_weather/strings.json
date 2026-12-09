@@ -3,47 +3,12 @@
     "step": {
       "user": {
         "title": "HKO Weather Warning Summary",
-        "description": "Monitor Hong Kong Observatory weather warnings.\nRSS: {rss_url}\nDisplay modes: {modes}",
-        "data": {
-          "display_mode": "Display mode",
-          "scan_interval": "Update frequency"
-        },
-        "data_description": {
-          "display_mode": "All 11 / Simple (typhoon, rainstorm, fire) / Tiered / User Custom",
-          "scan_interval": "hourly / daily / manual"
-        }
-      },
-      "custom": {
-        "title": "Select sensors",
-        "data": {
-          "sensors": "Sensors to monitor"
-        }
+        "description": "Monitor Hong Kong Observatory weather warnings.\nAll 11 warning sensors are always enabled. The integration polls the RSS feed every 60 seconds using HTTP conditional GET; a 304 Not Modified response reuses the cached data.\nRSS: {rss_url}"
       }
     },
     "abort": {
       "already_configured": "This integration is already configured.",
       "single_instance_allowed": "Only one HKO Weather Warning Summary instance is allowed."
-    }
-  },
-  "options": {
-    "step": {
-      "init": {
-        "title": "HKO Weather Warning Summary options",
-        "data": {
-          "display_mode": "Display mode",
-          "scan_interval": "Update frequency"
-        },
-        "data_description": {
-          "display_mode": "All 11 / Simple (typhoon, rainstorm, fire) / Tiered / User Custom",
-          "scan_interval": "hourly / daily / manual"
-        }
-      },
-      "custom": {
-        "title": "Select sensors",
-        "data": {
-          "sensors": "Sensors to monitor"
-        }
-      }
     }
   },
   "entity": {
