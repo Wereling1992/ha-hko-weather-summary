@@ -4,7 +4,7 @@ A Home Assistant custom integration that monitors the Hong Kong Observatory (HKO
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://github.com/hacs/integration)
 [![GitHub Release](https://img.shields.io/github/v/release/Wereling1992/ha-hko-weather-summary)](https://github.com/Wereling1992/ha-hko-weather-summary/releases)
-[![License](https://img.shields.io/github/license/Wereling1992/ha-mtr-line-status.svg)](LICENSE)
+[![License](https://img.shields.io/github/license/Wereling1992/ha-hko-weather-summary.svg)](LICENSE)
 
 - **Data source:** <https://rss.weather.gov.hk/rss/WeatherWarningSummaryv2.xml>
 - **Minimum Home Assistant version:** 2024.12
@@ -14,11 +14,9 @@ Documentation is also available in [繁體中文](README.zh-HK.md).
 ## Features
 
 - **All 11 warnings, always on**: every warning type is exposed as an `enum` sensor with a fixed entity ID.
-- **Fixed 60-second polling**: HTTP conditional GET with `ETag` / `Last-Modified`. A `304 Not Modified` response reuses the cached data, so unchanged feeds transfer only a few headers.
-- **Priority merging**: when several warnings of the same type are in force, the sensor reports the most severe state.
+- **60-second updates**: the feed is checked every 60 seconds, so new warnings appear within a minute.
 - **Single device page**: one device, *HKO Weather Warning Summary* (manufacturer: Hong Kong Observatory), lists all 12 entities.
 - **Publish-time sensor**: a diagnostic *Last Update* sensor reports the time the HKO feed was last published, taken from the RSS `pubDate` or the HTTP `Last-Modified` header.
-- **Lightweight parsing**: sensor states are derived from the RSS "Name of Warning" titles.
 
 ## Sensors
 
@@ -149,16 +147,9 @@ logger:
 ```
 
 - **Sensors unavailable**: check that the network can reach the HKO RSS URL.
-- **States do not match the feed**: the RSS titles did not match the keyword rules in `const.py`; update `WARNING_SENSORS`.
+- **States do not match the feed**: a new or unusual HKO warning title was not recognized; please open an issue so the keyword rules can be updated.
 - **`last_fetch_local` unchanged for a long time**: HKO keeps answering `304 Not Modified`, meaning the warnings have not changed. This is normal.
 - **`sensor.hko_weather_last_update` is `unknown`**: the RSS `pubDate` and the HTTP `Last-Modified` header were missing or could not be parsed. Check the logged warning.
-
-## Testing
-
-```bash
-python3 -m unittest discover -s tests -v
-python3 -m py_compile custom_components/hko_weather/*.py
-```
 
 ## License
 
