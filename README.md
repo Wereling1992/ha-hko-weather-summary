@@ -4,7 +4,7 @@ A Home Assistant custom integration that monitors the Hong Kong Observatory (HKO
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://github.com/hacs/integration)
 [![GitHub Release](https://img.shields.io/github/v/release/Wereling1992/ha-hko-weather-summary)](https://github.com/Wereling1992/ha-hko-weather-summary/releases)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License](https://img.shields.io/github/license/Wereling1992/ha-mtr-line-status.svg)](LICENSE)
 
 - **Data source:** <https://rss.weather.gov.hk/rss/WeatherWarningSummaryv2.xml>
 - **Minimum Home Assistant version:** 2024.12
