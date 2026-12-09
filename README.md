@@ -82,21 +82,24 @@ Warning changes are reflected within one minute at most.
 
 ## Installation
 
-### HACS (recommended)
+### HACS (Recommended)
 
-1. Add this repository to HACS as a **custom repository** with category **Integration**.
-2. Search for **HKO Weather Warning Summary** and install it.
-3. Restart Home Assistant.
+1. Open **HACS** → **Integrations**
+2. Click the three dots (⋮) → **Custom repositories**
+3. Add the following repository and select category **Integration**:
+   ```
+   https://github.com/Wereling1992/ha-hko-weather-summary
+   ```
+4. Search for **HKO Weather Warning Summary** and download it
+5. Restart Home Assistant
+6. Go to **Settings → Devices & services → Add Integration** and search for **HKO Weather Warning Summary**
 
-### Manual
+### Manual Installation
 
-Copy the integration folder into your Home Assistant configuration directory:
-
-```bash
-cp -R custom_components/hko_weather /path/to/homeassistant/config/custom_components/
-```
-
-Then restart Home Assistant.
+1. Download the latest [Release](https://github.com/Wereling1992/ha-hko-weather-summary/releases)
+2. Copy the `custom_components/hko_weather` folder into your Home Assistant `config/custom_components/` directory
+3. Restart Home Assistant
+4. Add the integration from the UI
 
 ## Configuration
 
