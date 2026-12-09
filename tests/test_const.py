@@ -9,6 +9,7 @@ import importlib.util
 import pathlib
 import sys
 import unittest
+from datetime import datetime, timedelta, timezone
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 CONST_PATH = ROOT / "custom_components" / "hko_weather" / "const.py"
@@ -210,7 +211,7 @@ class TestConditionalGet(unittest.TestCase):
         self.assertEqual(
             cache.titles, ["Amber Rainstorm Warning", "Tsunami Warning"]
         )
-        self.assertEqual(cache.last_updated, "2026-12-09T08:00:00+08:00")
+        self.assertEqual(cache.last_fetch_local, "2026-12-09T08:00:00+08:00")
         self.assertTrue(cache.has_data)
         self.assertEqual(
             cache.request_headers(),
@@ -220,7 +221,7 @@ class TestConditionalGet(unittest.TestCase):
             },
         )
 
-    def test_304_reuses_titles_and_last_updated(self):
+    def test_304_reuses_titles_and_last_fetch_local(self):
         cache = const.ConditionalFeedCache()
         cache.handle_response(
             200,
@@ -235,7 +236,7 @@ class TestConditionalGet(unittest.TestCase):
         self.assertEqual(
             cache.titles, ["Amber Rainstorm Warning", "Tsunami Warning"]
         )
-        self.assertEqual(cache.last_updated, "2026-12-09T08:00:00+08:00")
+        self.assertEqual(cache.last_fetch_local, "2026-12-09T08:00:00+08:00")
 
     def test_304_refreshes_validators_when_present(self):
         cache = const.ConditionalFeedCache()
@@ -249,7 +250,7 @@ class TestConditionalGet(unittest.TestCase):
         self.assertEqual(
             cache.last_modified, "Wed, 09 Dec 2026 01:00:00 GMT"
         )
-        self.assertEqual(cache.last_updated, "t1")
+        self.assertEqual(cache.last_fetch_local, "t1")
 
     def test_subsequent_200_replaces_cached_data(self):
         cache = const.ConditionalFeedCache()
@@ -265,7 +266,7 @@ class TestConditionalGet(unittest.TestCase):
             "t2",
         )
         self.assertEqual(cache.titles, ["Red Fire Danger Warning"])
-        self.assertEqual(cache.last_updated, "t2")
+        self.assertEqual(cache.last_fetch_local, "t2")
         self.assertEqual(cache.etag, '"b"')
         self.assertEqual(
             cache.last_modified, "Wed, 09 Dec 2026 02:00:00 GMT"
@@ -275,6 +276,114 @@ class TestConditionalGet(unittest.TestCase):
         cache = const.ConditionalFeedCache()
         with self.assertRaises(ValueError):
             cache.handle_response(304, {}, None, "t1")
+
+
+class TestPublishedTimestamp(unittest.TestCase):
+    PUBDATE_XML = (
+        "<rss><channel><pubDate>Wed, 09 Dec 2026 08:00:38 +0800</pubDate>"
+        "<item><title>Amber Rainstorm Warning</title></item></channel></rss>"
+    )
+
+    def test_pub_date_parses_aware_plus_0800(self):
+        published, source = const.resolve_published_datetime(
+            self.PUBDATE_XML, {}
+        )
+        self.assertEqual(source, "pubDate")
+        self.assertIsNotNone(published)
+        self.assertIsNotNone(published.tzinfo)
+        self.assertEqual(
+            published,
+            datetime(
+                2026, 12, 9, 8, 0, 38, tzinfo=timezone(timedelta(hours=8))
+            ),
+        )
+
+    def test_fallback_to_last_modified(self):
+        published, source = const.resolve_published_datetime(
+            XML_SAMPLE,
+            {"last-modified": "Wed, 09 Dec 2026 00:00:40 GMT"},
+        )
+        self.assertEqual(source, "last_modified")
+        self.assertEqual(
+            published, datetime(2026, 12, 9, 0, 0, 40, tzinfo=timezone.utc)
+        )
+
+    def test_invalid_pub_date_falls_back_to_last_modified(self):
+        published, source = const.resolve_published_datetime(
+            "<rss><channel><pubDate>not a date</pubDate></channel></rss>",
+            {"Last-Modified": "Wed, 09 Dec 2026 00:00:40 GMT"},
+        )
+        self.assertEqual(source, "last_modified")
+        self.assertEqual(
+            published, datetime(2026, 12, 9, 0, 0, 40, tzinfo=timezone.utc)
+        )
+
+    def test_both_missing_returns_none_without_raising(self):
+        self.assertEqual(const.resolve_published_datetime(XML_SAMPLE, {}), (None, None))
+        self.assertEqual(
+            const.resolve_published_datetime("<not-xml", {}), (None, None)
+        )
+
+    def test_both_invalid_returns_none_without_raising(self):
+        self.assertEqual(
+            const.resolve_published_datetime(
+                "<rss><channel><pubDate>bogus</pubDate></channel></rss>",
+                {"Last-Modified": "also bogus"},
+            ),
+            (None, None),
+        )
+
+    def test_cache_200_without_timestamps_still_populates_titles(self):
+        cache = const.ConditionalFeedCache()
+        cache.handle_response(200, {}, XML_SAMPLE, "2026-12-09T08:00:00+08:00")
+        self.assertEqual(
+            cache.titles, ["Amber Rainstorm Warning", "Tsunami Warning"]
+        )
+        self.assertEqual(cache.last_fetch_local, "2026-12-09T08:00:00+08:00")
+        self.assertIsNone(cache.hko_published)
+        self.assertIsNone(cache.published_source)
+
+    def test_304_keeps_published_timestamp_and_fetch_time(self):
+        cache = const.ConditionalFeedCache()
+        cache.handle_response(
+            200,
+            {"ETag": '"abc"'},
+            self.PUBDATE_XML,
+            "2026-12-09T08:00:00+08:00",
+        )
+        before = (cache.hko_published, cache.published_source, cache.last_fetch_local)
+        cache.handle_response(
+            304,
+            {"Last-Modified": "Wed, 09 Dec 2026 09:00:00 GMT"},
+            "<rss><channel><pubDate>ignored</pubDate></channel></rss>",
+            "2026-12-09T09:00:00+08:00",
+        )
+        self.assertEqual(
+            (cache.hko_published, cache.published_source, cache.last_fetch_local),
+            before,
+        )
+        self.assertEqual(cache.last_modified, "Wed, 09 Dec 2026 09:00:00 GMT")
+
+    def test_subsequent_200_updates_published_timestamp(self):
+        cache = const.ConditionalFeedCache()
+        cache.handle_response(
+            200, {}, self.PUBDATE_XML, "2026-12-09T08:00:00+08:00"
+        )
+        newer_xml = (
+            "<rss><channel><pubDate>Wed, 09 Dec 2026 09:30:00 +0800</pubDate>"
+            "</channel></rss>"
+        )
+        cache.handle_response(
+            200, {}, newer_xml, "2026-12-09T09:31:00+08:00"
+        )
+        self.assertEqual(
+            cache.hko_published,
+            datetime(
+                2026, 12, 9, 9, 30, 0, tzinfo=timezone(timedelta(hours=8))
+            ),
+        )
+        self.assertEqual(cache.published_source, "pubDate")
+        self.assertEqual(cache.last_fetch_local, "2026-12-09T09:31:00+08:00")
 
 
 class TestDefinitions(unittest.TestCase):

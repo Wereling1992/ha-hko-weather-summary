@@ -7,10 +7,14 @@ running Home Assistant.
 
 from __future__ import annotations
 
+import logging
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from typing import Mapping
+
+_LOGGER = logging.getLogger(__name__)
 
 DOMAIN = "hko_weather"
 HKO_RSS_URL = "https://rss.weather.gov.hk/rss/WeatherWarningSummaryv2.xml"
@@ -212,18 +216,84 @@ def _header(headers: Mapping[str, str], name: str) -> str | None:
     return None
 
 
+def _ensure_aware(value: datetime) -> datetime:
+    """Return a timezone-aware datetime, assuming UTC when naive."""
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value
+
+
+def _parse_http_date(raw: str) -> datetime | None:
+    """Parse an HTTP/RFC 822 date string, returning None on failure."""
+    try:
+        return _ensure_aware(parsedate_to_datetime(raw.strip()))
+    except (TypeError, ValueError) as err:
+        _LOGGER.warning("Could not parse timestamp %r: %s", raw, err)
+        return None
+
+
+def parse_pub_date(xml_data: str) -> datetime | None:
+    """Return the timezone-aware <channel><pubDate> from the RSS XML."""
+    try:
+        root = ET.fromstring(xml_data)
+    except ET.ParseError as err:
+        _LOGGER.warning("Could not parse HKO RSS XML for pubDate: %s", err)
+        return None
+
+    raw = root.findtext("./channel/pubDate")
+    if raw is None:
+        raw = root.findtext(".//pubDate")
+    if not raw or not raw.strip():
+        return None
+
+    try:
+        return _ensure_aware(parsedate_to_datetime(raw.strip()))
+    except (TypeError, ValueError) as err:
+        _LOGGER.warning("Could not parse HKO pubDate %r: %s", raw, err)
+        return None
+
+
+def parse_http_datetime(raw: str | None) -> datetime | None:
+    """Parse an HTTP Last-Modified style timestamp."""
+    if not raw or not raw.strip():
+        return None
+    return _parse_http_date(raw)
+
+
+def resolve_published_datetime(
+    xml_data: str, headers: Mapping[str, str]
+) -> tuple[datetime | None, str | None]:
+    """Resolve the HKO publish time from pubDate, then Last-Modified.
+
+    Returns (datetime, source) where source is "pubDate",
+    "last_modified", or None. Never fabricates the current time.
+    """
+    published = parse_pub_date(xml_data)
+    if published is not None:
+        return published, "pubDate"
+
+    published = parse_http_datetime(_header(headers, "Last-Modified"))
+    if published is not None:
+        return published, "last_modified"
+
+    return None, None
+
+
 @dataclass
 class ConditionalFeedCache:
     """Cache backing HTTP conditional GET for the HKO RSS feed.
 
     Tracks the validators plus the last parsed payload so a 304 Not Modified
-    response can reuse data without re-parsing XML or touching last_updated.
+    response can reuse data without re-parsing XML or touching the HKO
+    publish time / local fetch time.
     """
 
     etag: str | None = None
     last_modified: str | None = None
     titles: list[str] = field(default_factory=list)
-    last_updated: str | None = None
+    hko_published: datetime | None = None
+    published_source: str | None = None
+    last_fetch_local: str | None = None
     has_data: bool = False
 
     def request_headers(self) -> dict[str, str]:
@@ -248,7 +318,8 @@ class ConditionalFeedCache:
                 raise ValueError(
                     "Received 304 Not Modified without cached feed data"
                 )
-            # Reuse the previous titles and last_updated; only refresh validators.
+            # Reuse titles, hko_published, published_source and
+            # last_fetch_local unchanged; only refresh validators.
             etag = _header(headers, "ETag")
             last_modified = _header(headers, "Last-Modified")
             if etag:
@@ -259,9 +330,12 @@ class ConditionalFeedCache:
 
         if status == 200:
             self.titles = parse_titles(body or "")
+            self.hko_published, self.published_source = (
+                resolve_published_datetime(body or "", headers)
+            )
             self.etag = _header(headers, "ETag")
             self.last_modified = _header(headers, "Last-Modified")
-            self.last_updated = now_iso
+            self.last_fetch_local = now_iso
             self.has_data = True
             return self
 

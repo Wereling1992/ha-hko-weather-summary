@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "HKO Weather Warning Summary",
-        "description": "Monitor Hong Kong Observatory weather warnings.\nAll 11 warning sensors are always enabled. The integration polls the RSS feed every 60 seconds using HTTP conditional GET; a 304 Not Modified response reuses the cached data.\nRSS: {rss_url}"
+        "description": "Monitor Hong Kong Observatory weather warnings.\nAll 11 warning sensors plus a diagnostic Last Update sensor are always enabled. The integration polls the RSS feed every 60 seconds using HTTP conditional GET; a 304 Not Modified response reuses the cached data.\nRSS: {rss_url}"
       }
     },
     "abort": {
@@ -13,17 +13,42 @@
   },
   "entity": {
     "sensor": {
-      "typhoon_signal": {"name": "Typhoon Signal"},
-      "rainstorm": {"name": "Rainstorm"},
-      "fire_danger": {"name": "Fire Danger"},
-      "thunderstorm": {"name": "Thunderstorm"},
-      "landslip": {"name": "Landslip"},
-      "strong_monsoon": {"name": "Strong Monsoon"},
-      "frost": {"name": "Frost"},
-      "cold": {"name": "Cold"},
-      "very_hot": {"name": "Very Hot"},
-      "tsunami": {"name": "Tsunami"},
-      "flooding": {"name": "Flooding in Northern New Territories"}
+      "typhoon_signal": {
+        "name": "Typhoon Signal"
+      },
+      "rainstorm": {
+        "name": "Rainstorm"
+      },
+      "fire_danger": {
+        "name": "Fire Danger"
+      },
+      "thunderstorm": {
+        "name": "Thunderstorm"
+      },
+      "landslip": {
+        "name": "Landslip"
+      },
+      "strong_monsoon": {
+        "name": "Strong Monsoon"
+      },
+      "frost": {
+        "name": "Frost"
+      },
+      "cold": {
+        "name": "Cold"
+      },
+      "very_hot": {
+        "name": "Very Hot"
+      },
+      "tsunami": {
+        "name": "Tsunami"
+      },
+      "flooding": {
+        "name": "Flooding in Northern New Territories"
+      },
+      "last_update": {
+        "name": "Last Update"
+      }
     }
   }
 }

@@ -7,6 +7,16 @@ Home Assistant 自定義整合，監控香港天文台（HKO）的天氣警告�
 - 只使用 RSS 的「Name of Warning」欄位
 - 永遠顯示全部 11 個 sensor，冇 display mode、冇 update frequency 設定
 - 固定 **每 60 秒** 以 HTTP conditional GET 輪詢（`ETag` / `Last-Modified`）
+- 全部 entity 掛在同一個 device 頁面：**HKO Weather Warning Summary**
+
+## Device 頁面
+
+整合會在 Home Assistant 建立單一 device **HKO Weather Warning Summary**（manufacturer: Hong Kong Observatory），一次過顯示 12 個 entity：
+
+- 11 個 warning sensor（`device_class: enum`）
+- 1 個診斷用 **Last Update** sensor（`sensor.hko_weather_last_update`）
+
+在「設定 → 裝置與服務 → HKO Weather Warning Summary」就睇齊全部 sensor。
 
 ## 感測器（11 個）
 
@@ -26,6 +36,24 @@ Home Assistant 自定義整合，監控香港天文台（HKO）的天氣警告�
 | `sensor.hko_weather_very_hot` | `none`, `active` |
 | `sensor.hko_weather_tsunami` | `none`, `active` |
 
+另外有 1 個診斷 sensor：
+
+| Entity | 類型 | 數值 |
+|---|---|---|
+| `sensor.hko_weather_last_update` | `device_class: timestamp`、`entity_category: diagnostic` | HKO RSS 最後發佈／更新時間（timezone-aware） |
+
+同一 device 內，所有 warning sensor 的 `unique_id` 維持 `hko_weather_<category>`，由 v2.0.0 升級 entity id 不變。
+
+## Last Update 時間來源
+
+`native_value` 依以下次序解析，**唔會用本機時間假裝成 HKO 發佈時間**：
+
+1. RSS `<channel><pubDate>`（例：`Wed, 09 Dec 2026 08:00:38 +0800`）→ `source: pubDate`
+2. HTTP response 的 `Last-Modified` header → `source: last_modified`
+3. 兩者都缺失或解析失敗 → `None`（只 log warning，唔會令 update 失敗）
+
+HKO 回 `304 Not Modified` 時，時間值完全不變，sensor 唔會無故跳動。
+
 ## 優先次序
 
 同類多個警告同時生效時，sensor 取最高優先的狀態：
@@ -38,16 +66,26 @@ Home Assistant 自定義整合，監控香港天文台（HKO）的天氣警告�
 
 ## 屬性
 
+Warning sensor：
+
 - `active` — 布林值，`native_value != "none"` 即 `true`
-- `last_updated` — 最後一次成功取得新資料的時間（ISO 8601）
+- `hko_published` — HKO 發佈時間（ISO 8601），可能係 `null`
+- `last_fetch_local` — 最後一次收到 `200 OK` 的本機時間（ISO 8601）；`304` 時不變
+
+Last Update sensor：
+
+- `source` — `pubDate` / `last_modified` / `null`
+- `last_fetch_local` — 最後一次收到 `200 OK` 的本機時間
+
+> v2.1.0 起舊 attribute `last_updated` 已改名為 `last_fetch_local`，避免同 HKO 發佈時間混淆。
 
 ## 輪詢與快取（Pull，非 Push）
 
 HKO RSS 只支援 HTTP pull，冇 push、webhook 或 WebSocket。本整合的運作方式：
 
 1. coordinator 每 **60 秒** 發一次請求，帶上 `If-None-Match`（ETag）同 `If-Modified-Since`（Last-Modified）。
-2. HKO 回 `304 Not Modified` 時，整合沿用快取的舊資料，**不重新解析 XML**，`last_updated` 不變，sensor 保持 available。
-3. HKO 回 `200 OK` 時，重新解析警告並更新資料、validators 同 `last_updated`。
+2. HKO 回 `304 Not Modified` 時，整合沿用快取的舊資料，**不重新解析 XML**，`hko_published` 同 `last_fetch_local` 都不變，sensor 保持 available。
+3. HKO 回 `200 OK` 時，重新解析警告、`pubDate` 同 validators，並更新 `last_fetch_local`。
 
 所以警告變動最多 1 分鐘內反映，正常情況（無更新）每次只傳幾個 header，流量極低。
 
@@ -67,7 +105,14 @@ cp -R custom_components/hko_weather ~/.homeassistant/custom_components/
 
 ## 設定
 
-「設定 → 整合 → 新增整合」→ 搜尋「HKO Weather Warning Summary」→ 按確認即可。冇任何選項要揀；設定後 11 個 sensor 即時建立，之後每 60 秒自動更新。
+「設定 → 整合 → 新增整合」→ 搜尋「HKO Weather Warning Summary」→ 按確認即可。冇任何選項要揀；設定後 11 個 warning sensor 加 1 個 Last Update sensor 即時建立，之後每 60 秒自動更新。
+
+## 由 v2.0.0 升級（v2.1.0）
+
+- 新增單一 device 頁面，12 個 entity 集中顯示。
+- 新增 `sensor.hko_weather_last_update`。
+- 舊 attribute `last_updated` 改名為 `last_fetch_local`，另加 `hko_published`。
+- 所有現有 `unique_id` / `entity_id` 不變，唔需要刪除再重新加入；用到舊 attribute 名嘅 template 或自動化要改。
 
 ## 由 v1.x 升級（v2.0.0 破壞性改動）
 
@@ -113,7 +158,8 @@ logger:
 
 - 若 sensor unavailable：檢查網絡與 RSS 來源是否可達。
 - 若狀態不符：RSS title 與 `const.py` 的關鍵字規則對不上，需更新 `WARNING_SENSORS`。
-- 若 `last_updated` 長時間不變：可能 HKO 一直回 `304 Not Modified`，即警告內容冇變，屬正常。
+- 若 `last_fetch_local` 長時間不變：可能 HKO 一直回 `304 Not Modified`，即警告內容冇變，屬正常。
+- 若 `sensor.hko_weather_last_update` 係 `unknown`：RSS 冇 `pubDate`、HTTP 又冇 `Last-Modified`，或者時間格式無法解析，睇 log 的 warning。
 
 ## 測試
 
