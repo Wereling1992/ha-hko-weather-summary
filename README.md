@@ -2,20 +2,24 @@
 
 A Home Assistant custom integration that monitors the Hong Kong Observatory (HKO) weather warning summary RSS feed and merges it into **11 warning sensors**, plus one diagnostic sensor, all on a single device page.
 
-- **Data source:** <https://rss.weather.gov.hk/rss/WeatherWarningSummaryv2.xml>
-- **Platform:** `sensor` (integration domain: `hko_weather`)
-- **Minimum Home Assistant version:** 2024.12
-- **License:** MIT
+[![GitHub Release](https://img.shields.io/github/v/release/Wereling1992/ha-hko-weather-summary)](https://github.com/Wereling1992/ha-hko-weather-summary/releases)
+[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://github.com/hacs/integration)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> This integration is not an official product of the Hong Kong Observatory. Warning information is provided by the HKO.
+- **Data source:** <https://rss.weather.gov.hk/rss/WeatherWarningSummaryv2.xml>
+- **Minimum Home Assistant version:** 2024.12
 
 Documentation is also available in [繁體中文](README.zh-HK.md).
 
 ## Features
 
 - **All 11 warnings, always on**: every warning type is exposed as an `enum` sensor with a fixed entity ID.
-- **Fixed 60-second polling**: HTTP conditional GET with `ETag` / `Last-Modified`. A `304 Not Modified` response reuses the cached data, so the XML is not re-parsed and traffic is minimal.
-- **Publish-time sensor**: a diagnostic *Last Update* sensor shows the HKO feed publish time. It is never fabricated from local time.
+- **Fixed 60-second polling**: HTTP conditional GET with `ETag` / `Last-Modified`. A `304 Not Modified` response reuses the cached data, so unchanged feeds transfer only a few headers.
+- **Priority merging**: when several warnings of the same type are in force, the sensor reports the most severe state.
+- **Single device page**: one device, *HKO Weather Warning Summary* (manufacturer: Hong Kong Observatory), lists all 12 entities.
+- **Publish-time sensor**: a diagnostic *Last Update* sensor reports the time the HKO feed was last published, taken from the RSS `pubDate` or the HTTP `Last-Modified` header.
+- **Lightweight parsing**: sensor states are derived from the RSS "Name of Warning" titles.
+- **Brand icons**: `custom_components/hko_weather/brand/icon.png` (256×256) and `icon@2x.png` (512×512) are used automatically on Home Assistant 2026.3+. Older versions fall back to the default puzzle icon.
 
 ## Sensors
 
@@ -41,15 +45,25 @@ All warning sensors are `device_class: enum` sensors created at setup time; enti
 
 | Entity | Details |
 |---|---|
-| `sensor.hko_weather_last_update` | `device_class: timestamp`, `entity_category: diagnostic`. Reports the publish/update time of the HKO RSS feed (timezone-aware). |
+| `sensor.hko_weather_last_update` | `device_class: timestamp`, `entity_category: diagnostic` |
 
-The timestamp is resolved in this order and never falls back to the local clock:
+The timestamp is resolved in this order:
 
 1. RSS `<channel><pubDate>` → attribute `source: pubDate`
 2. HTTP `Last-Modified` response header → attribute `source: last_modified`
-3. Neither available, or unparseable → `unknown` (a warning is logged; the update itself does not fail)
+3. Neither source available or parseable → `unknown` (a warning is logged)
 
-While HKO answers `304 Not Modified`, the timestamp stays unchanged and the sensors never jump.
+On a `304 Not Modified` response the timestamp is kept as is, so sensor values stay stable.
+
+### Priority
+
+When multiple warnings of the same category are in force at the same time, the highest priority wins:
+
+| Category | Priority (high → low) |
+|---|---|
+| Typhoon signal | `no_10` > `no_9` > `no_8_*` (NE/NW/SE/SW) > `strong_wind_3` > `standby_1` |
+| Rainstorm | `black` > `red` > `amber` |
+| Fire danger | `red` > `yellow` |
 
 ## Attributes
 
@@ -68,16 +82,14 @@ Last Update sensor:
 | `source` | `pubDate`, `last_modified`, or `null` |
 | `last_fetch_local` | Local time of the last `200 OK` response |
 
-> Since v2.1.0, the old attribute `last_updated` is named `last_fetch_local` to avoid confusion with the HKO publish time.
+## Polling
 
-## Polling and caching
+The coordinator polls the HKO RSS feed every **60 seconds** with a conditional request carrying `If-None-Match` (ETag) and `If-Modified-Since` (Last-Modified):
 
-The HKO RSS feed only supports HTTP pull; there is no push, webhook, or WebSocket. Every **60 seconds** the coordinator sends a conditional request with `If-None-Match` (ETag) and `If-Modified-Since` (Last-Modified):
-
-- **`304 Not Modified`**: the cached data is reused, the XML is not re-parsed, and `hko_published` / `last_fetch_local` stay unchanged. Sensors remain available.
+- **`304 Not Modified`**: the cached data is reused and the XML is skipped; `hko_published` and `last_fetch_local` stay unchanged, and sensors remain available.
 - **`200 OK`**: warnings, `pubDate`, and validators are re-parsed, and `last_fetch_local` is updated.
 
-Warning changes are reflected within one minute at most. When nothing has changed, each poll transfers only a few headers.
+Warning changes are reflected within one minute at most.
 
 ## Installation
 
@@ -99,13 +111,7 @@ Then restart Home Assistant.
 
 ## Configuration
 
-Go to **Settings → Devices & Services → Add Integration**, search for **HKO Weather Warning Summary**, and confirm. There are no options to choose: after setup, the 11 warning sensors and the Last Update sensor are created immediately and refresh every 60 seconds. All 12 entities are visible on the device page under **Settings → Devices & Services → HKO Weather Warning Summary**. Only one instance can be added.
-
-## Upgrading
-
-- **From v2.1.0**: nothing to do. All `unique_id` / entity IDs are unchanged; the only changes in v2.2.0 are brand icons and repository metadata.
-- **From v2.0.0**: the attribute `last_updated` was renamed to `last_fetch_local`, and `hko_published` was added. Update any templates or automations that used the old attribute name.
-- **From v1.x**: existing entries migrate automatically to config entry version 3; there is no need to delete and re-add the integration. Legacy options (`display_mode`, `scan_interval`, `sensors`) are removed, so all 11 sensors are shown even if fewer were configured before.
+Go to **Settings → Devices & Services → Add Integration**, search for **HKO Weather Warning Summary**, and confirm. After setup, the 11 warning sensors and the Last Update sensor are created immediately and refresh every 60 seconds. All 12 entities are visible on the device page under **Settings → Devices & Services → HKO Weather Warning Summary**.
 
 ## Automation examples
 
@@ -153,7 +159,7 @@ logger:
 - **Sensors unavailable**: check that the network can reach the HKO RSS URL.
 - **States do not match the feed**: the RSS titles did not match the keyword rules in `const.py`; update `WARNING_SENSORS`.
 - **`last_fetch_local` unchanged for a long time**: HKO keeps answering `304 Not Modified`, meaning the warnings have not changed. This is normal.
-- **`sensor.hko_weather_last_update` is `unknown`**: the RSS has no `pubDate`, the HTTP response has no `Last-Modified` header, or the timestamp could not be parsed. Check the logged warning.
+- **`sensor.hko_weather_last_update` is `unknown`**: the RSS `pubDate` and the HTTP `Last-Modified` header were missing or could not be parsed. Check the logged warning.
 
 ## Testing
 
