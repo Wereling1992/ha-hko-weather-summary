@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.DS_Store
+.venv/
+venv/
+
+# Source artwork (16MB); only the resized brand assets are committed.
+/icon.png
+
+# Internal handoff docs (not published to the public repo).
+PLAN.md
+STATUS.md
+REVIEW.md

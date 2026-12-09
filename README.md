@@ -8,6 +8,8 @@ Home Assistant 自定義整合，監控香港天文台（HKO）的天氣警告�
 - 永遠顯示全部 11 個 sensor，冇 display mode、冇 update frequency 設定
 - 固定 **每 60 秒** 以 HTTP conditional GET 輪詢（`ETag` / `Last-Modified`）
 - 全部 entity 掛在同一個 device 頁面：**HKO Weather Warning Summary**
+- 品牌圖示：`custom_components/hko_weather/brand/icon.png`（256×256）同 `icon@2x.png`（512×512）；HA 2026.3+ 會自動使用，舊版本 fallback 預設 puzzle icon
+- Repo：<https://github.com/Wereling1992/ha-hko-weather-summary>
 
 ## Device 頁面
 
