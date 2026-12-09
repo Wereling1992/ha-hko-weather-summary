@@ -13,12 +13,9 @@ Documentation is also available in [繁體中文](README.zh-HK.md).
 
 ## Features
 
-- **All 11 warnings, always on**: every warning type is exposed as an `enum` sensor with a fixed entity ID. There is no display mode and no update frequency option.
+- **All 11 warnings, always on**: every warning type is exposed as an `enum` sensor with a fixed entity ID.
 - **Fixed 60-second polling**: HTTP conditional GET with `ETag` / `Last-Modified`. A `304 Not Modified` response reuses the cached data, so the XML is not re-parsed and traffic is minimal.
-- **Priority merging**: when several warnings of the same type are in force, the sensor reports the most severe state.
-- **Single device page**: one device, *HKO Weather Warning Summary* (manufacturer: Hong Kong Observatory), lists all 12 entities.
 - **Publish-time sensor**: a diagnostic *Last Update* sensor shows the HKO feed publish time. It is never fabricated from local time.
-- **Brand icons**: `custom_components/hko_weather/brand/icon.png` (256×256) and `icon@2x.png` (512×512) are used automatically on Home Assistant 2026.3+. Older versions fall back to the default puzzle icon.
 
 ## Sensors
 
@@ -54,16 +51,6 @@ The timestamp is resolved in this order and never falls back to the local clock:
 
 While HKO answers `304 Not Modified`, the timestamp stays unchanged and the sensors never jump.
 
-### Priority
-
-When multiple warnings of the same category are in force at the same time, the highest priority wins:
-
-| Category | Priority (high → low) |
-|---|---|
-| Typhoon signal | `no_10` > `no_9` > `no_8_*` (NE/NW/SE/SW) > `strong_wind_3` > `standby_1` |
-| Rainstorm | `black` > `red` > `amber` |
-| Fire danger | `red` > `yellow` |
-
 ## Attributes
 
 Warning sensors:
@@ -83,7 +70,7 @@ Last Update sensor:
 
 > Since v2.1.0, the old attribute `last_updated` is named `last_fetch_local` to avoid confusion with the HKO publish time.
 
-## Polling and caching (pull, not push)
+## Polling and caching
 
 The HKO RSS feed only supports HTTP pull; there is no push, webhook, or WebSocket. Every **60 seconds** the coordinator sends a conditional request with `If-None-Match` (ETag) and `If-Modified-Since` (Last-Modified):
 
