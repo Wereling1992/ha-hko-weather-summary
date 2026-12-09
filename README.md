@@ -19,7 +19,6 @@ Documentation is also available in [繁體中文](README.zh-HK.md).
 - **Single device page**: one device, *HKO Weather Warning Summary* (manufacturer: Hong Kong Observatory), lists all 12 entities.
 - **Publish-time sensor**: a diagnostic *Last Update* sensor reports the time the HKO feed was last published, taken from the RSS `pubDate` or the HTTP `Last-Modified` header.
 - **Lightweight parsing**: sensor states are derived from the RSS "Name of Warning" titles.
-- **Brand icons**: `custom_components/hko_weather/brand/icon.png` (256×256) and `icon@2x.png` (512×512) are used automatically on Home Assistant 2026.3+. Older versions fall back to the default puzzle icon.
 
 ## Sensors
 
@@ -54,16 +53,6 @@ The timestamp is resolved in this order:
 3. Neither source available or parseable → `unknown` (a warning is logged)
 
 On a `304 Not Modified` response the timestamp is kept as is, so sensor values stay stable.
-
-### Priority
-
-When multiple warnings of the same category are in force at the same time, the highest priority wins:
-
-| Category | Priority (high → low) |
-|---|---|
-| Typhoon signal | `no_10` > `no_9` > `no_8_*` (NE/NW/SE/SW) > `strong_wind_3` > `standby_1` |
-| Rainstorm | `black` > `red` > `amber` |
-| Fire danger | `red` > `yellow` |
 
 ## Attributes
 
