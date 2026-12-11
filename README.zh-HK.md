@@ -1,9 +1,15 @@
+<img src="custom_components/hko_weather/brand/icon@2x.png" width="128" alt="HKO Weather Warning Summary icon">
+
 # HKO Weather Warning Summary
 
 Home Assistant 自定義整合，監控香港天文台（HKO）天氣警告摘要 RSS，並合併成 **11 個警告 sensor**，另加 1 個診斷 sensor，全部集中喺同一個 device 頁面。
 
-- 數據源：<https://rss.weather.gov.hk/rss/WeatherWarningSummaryv2.xml>
-- 最低 Home Assistant 版本：2024.12
+[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://github.com/hacs/integration)
+[![GitHub Release](https://img.shields.io/github/v/release/Wereling1992/ha-hko-weather-summary)](https://github.com/Wereling1992/ha-hko-weather-summary/releases)
+[![License](https://img.shields.io/github/license/Wereling1992/ha-hko-weather-summary.svg)](LICENSE)
+
+- **數據源**：<https://rss.weather.gov.hk/rss/WeatherWarningSummaryv2.xml>
+- **最低 Home Assistant 版本**：2024.12
 
 English documentation: [README.md](README.md).
 
@@ -11,14 +17,39 @@ English documentation: [README.md](README.md).
 
 - **11 個警告全日顯示**：每種警告都係一個 `enum` sensor，entity ID 固定。
 - **每 60 秒更新**：每 60 秒檢查一次數據源，新警告最遲一分鐘內反映。
-- **單一 device 頁面**：一個 device **HKO Weather Warning Summary**（manufacturer: Hong Kong Observatory）列出全部 12 個 entity。
-- **發佈時間 sensor**：診斷用 **Last Update** sensor 顯示 HKO 數據最後發佈時間，取自 RSS `pubDate` 或 HTTP `Last-Modified` header。
+- **單一 device 頁面**：一個 device *HKO Weather Warning Summary*（manufacturer: Hong Kong Observatory）列出全部 12 個 entity。
+- **發佈時間 sensor**：診斷用 *Last Update* sensor 顯示 HKO 數據最後發佈時間，取自 RSS `pubDate` 或 HTTP `Last-Modified` header。
+
+## 安裝
+
+### HACS（推薦）
+
+1. 開 **HACS** → **Integrations**
+2. 撳右上面三點（⋮）→ **Custom repositories**
+3. 加入以下 repo，類別揀 **Integration**：
+   ```
+   https://github.com/Wereling1992/ha-hko-weather-summary
+   ```
+4. 搜尋 **HKO Weather Warning Summary** 下載
+5. 重啟 Home Assistant
+6. 去 **設定 → 裝置與服務 → 新增整合** 搜尋 **HKO Weather Warning Summary**
+
+### 手動安裝
+
+1. 下載最新 [Release](https://github.com/Wereling1992/ha-hko-weather-summary/releases)
+2. 將 `custom_components/hko_weather` 資料夾複製到 Home Assistant 嘅 `config/custom_components/` 目錄
+3. 重啟 Home Assistant
+4. 喺 UI 加入整合
+
+## 設定
+
+去 **設定 → 裝置與服務 → 新增整合**，搜尋 **HKO Weather Warning Summary** 並確認。設定後 11 個警告 sensor 同 Last Update sensor 即時建立，之後每 60 秒自動更新。全部 12 個 entity 都顯示喺 device 頁面（**設定 → 裝置與服務 → HKO Weather Warning Summary**）。
 
 ## 感測器
 
 ### 警告 sensor（11 個）
 
-全部警告 sensor 都係 `device_class: enum`，設定時一次建立，entity ID 固定。
+全部警告 sensor 都係 `device_class: enum` sensor，設定時一次建立，entity ID 固定。
 
 | Entity | 狀態（`native_value`） |
 |---|---|
@@ -50,7 +81,7 @@ English documentation: [README.md](README.md).
 
 ## 屬性
 
-Warning sensor：
+警告 sensor：
 
 | 屬性 | 意思 |
 |---|---|
@@ -73,31 +104,6 @@ Coordinator 每 **60 秒** 向 HKO RSS 發一次 conditional request，帶上 `I
 - **`200 OK`**：重新解析警告、`pubDate` 同 validators，並更新 `last_fetch_local`。
 
 警告變動最遲一分鐘內反映。
-
-## 安裝
-
-### HACS（推薦）
-
-1. 開 **HACS** → **Integrations**
-2. 撳右上面三點（⋮）→ **Custom repositories**
-3. 加入以下 repo，類別揀 **Integration**：
-   ```
-   https://github.com/Wereling1992/ha-hko-weather-summary
-   ```
-4. 搜尋 **HKO Weather Warning Summary** 下載
-5. 重啟 Home Assistant
-6. 去「設定 → 裝置與服務 → 新增整合」搜尋 **HKO Weather Warning Summary**
-
-### 手動安裝
-
-1. 下載最新 [Release](https://github.com/Wereling1992/ha-hko-weather-summary/releases)
-2. 將 `custom_components/hko_weather` 資料夾複製到 Home Assistant 嘅 `config/custom_components/` 目錄
-3. 重啟 Home Assistant
-4. 喺 UI 加入整合
-
-## 設定
-
-去「設定 → 裝置與服務 → 新增整合」，搜尋 **HKO Weather Warning Summary** 按確認。設定後 11 個警告 sensor 同 Last Update sensor 即時建立，之後每 60 秒自動更新。12 個 entity 全部顯示喺 device 頁面（設定 → 裝置與服務 → HKO Weather Warning Summary）。
 
 ## 自動化範例
 
@@ -133,6 +139,11 @@ automation:
 
 ## 故障排除
 
+- **Sensor unavailable**：檢查網絡係咪連得到 HKO RSS URL。
+- **狀態同數據源唔符**：HKO 有新或特別嘅警告標題未被識別，請開 issue 等我更新關鍵字規則。
+- **`last_fetch_local` 長時間不變**：HKO 一直回 `304 Not Modified`，即警告內容冇變，屬正常。
+- **`sensor.hko_weather_last_update` 係 `unknown`**：RSS 冇 `pubDate`、HTTP 又冇 `Last-Modified`，或者時間格式無法解析，睇 log 嘅 warning。
+
 啟用整合 debug logging：
 
 ```yaml
@@ -141,11 +152,6 @@ logger:
   logs:
     custom_components.hko_weather: debug
 ```
-
-- **Sensor unavailable**：檢查網絡係咪連得到 HKO RSS URL。
-- **狀態同數據源唔符**：HKO 有新或特別嘅警告標題未被識別，請開 issue 等我更新關鍵字規則。
-- **`last_fetch_local` 長時間不變**：HKO 一直回 `304 Not Modified`，即警告內容冇變，屬正常。
-- **`sensor.hko_weather_last_update` 係 `unknown`**：RSS 冇 `pubDate`、HTTP 又冇 `Last-Modified`，或者時間格式無法解析，睇 log 嘅 warning。
 
 ## 授權
 
