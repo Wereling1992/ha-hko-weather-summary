@@ -1,3 +1,5 @@
+<img src="custom_components/hko_weather/brand/icon@2x.png" width="128" alt="HKO Weather Warning Summary icon">
+
 # HKO Weather Warning Summary
 
 A Home Assistant custom integration that monitors the Hong Kong Observatory (HKO) weather warning summary RSS feed and merges it into **11 warning sensors**, plus one diagnostic sensor, all on a single device page.
@@ -17,6 +19,31 @@ Documentation is also available in [繁體中文](README.zh-HK.md).
 - **60-second updates**: the feed is checked every 60 seconds, so new warnings appear within a minute.
 - **Single device page**: one device, *HKO Weather Warning Summary* (manufacturer: Hong Kong Observatory), lists all 12 entities.
 - **Publish-time sensor**: a diagnostic *Last Update* sensor reports the time the HKO feed was last published, taken from the RSS `pubDate` or the HTTP `Last-Modified` header.
+
+## Installation
+
+### HACS (Recommended)
+
+1. Open **HACS** → **Integrations**
+2. Click the three dots (⋮) → **Custom repositories**
+3. Add the following repository and select category **Integration**:
+   ```
+   https://github.com/Wereling1992/ha-hko-weather-summary
+   ```
+4. Search for **HKO Weather Warning Summary** and download it
+5. Restart Home Assistant
+6. Go to **Settings → Devices & Services → Add Integration** and search for **HKO Weather Warning Summary**
+
+### Manual Installation
+
+1. Download the latest [Release](https://github.com/Wereling1992/ha-hko-weather-summary/releases)
+2. Copy the `custom_components/hko_weather` folder into your Home Assistant `config/custom_components/` directory
+3. Restart Home Assistant
+4. Add the integration from the UI
+
+## Configuration
+
+Go to **Settings → Devices & Services → Add Integration**, search for **HKO Weather Warning Summary**, and confirm. After setup, the 11 warning sensors and the Last Update sensor are created immediately and refresh every 60 seconds. All 12 entities are visible on the device page under **Settings → Devices & Services → HKO Weather Warning Summary**.
 
 ## Sensors
 
@@ -38,7 +65,7 @@ All warning sensors are `device_class: enum` sensors created at setup time; enti
 | `sensor.hko_weather_very_hot` | `none`, `active` |
 | `sensor.hko_weather_tsunami` | `none`, `active` |
 
-### Last Update sensor (diagnostic)
+### Last Update Sensor (Diagnostic)
 
 | Entity | Details |
 |---|---|
@@ -78,32 +105,7 @@ The coordinator polls the HKO RSS feed every **60 seconds** with a conditional r
 
 Warning changes are reflected within one minute at most.
 
-## Installation
-
-### HACS (Recommended)
-
-1. Open **HACS** → **Integrations**
-2. Click the three dots (⋮) → **Custom repositories**
-3. Add the following repository and select category **Integration**:
-   ```
-   https://github.com/Wereling1992/ha-hko-weather-summary
-   ```
-4. Search for **HKO Weather Warning Summary** and download it
-5. Restart Home Assistant
-6. Go to **Settings → Devices & services → Add Integration** and search for **HKO Weather Warning Summary**
-
-### Manual Installation
-
-1. Download the latest [Release](https://github.com/Wereling1992/ha-hko-weather-summary/releases)
-2. Copy the `custom_components/hko_weather` folder into your Home Assistant `config/custom_components/` directory
-3. Restart Home Assistant
-4. Add the integration from the UI
-
-## Configuration
-
-Go to **Settings → Devices & Services → Add Integration**, search for **HKO Weather Warning Summary**, and confirm. After setup, the 11 warning sensors and the Last Update sensor are created immediately and refresh every 60 seconds. All 12 entities are visible on the device page under **Settings → Devices & Services → HKO Weather Warning Summary**.
-
-## Automation examples
+## Automation Examples
 
 Typhoon signal no. 8 notification:
 
@@ -137,6 +139,11 @@ automation:
 
 ## Troubleshooting
 
+- **Sensors unavailable**: check that the network can reach the HKO RSS URL.
+- **States do not match the feed**: a new or unusual HKO warning title was not recognized; please open an issue so the keyword rules can be updated.
+- **`last_fetch_local` unchanged for a long time**: HKO keeps answering `304 Not Modified`, meaning the warnings have not changed. This is normal.
+- **`sensor.hko_weather_last_update` is `unknown`**: the RSS `pubDate` and the HTTP `Last-Modified` header were missing or could not be parsed. Check the logged warning.
+
 Enable debug logging for the integration:
 
 ```yaml
@@ -145,11 +152,6 @@ logger:
   logs:
     custom_components.hko_weather: debug
 ```
-
-- **Sensors unavailable**: check that the network can reach the HKO RSS URL.
-- **States do not match the feed**: a new or unusual HKO warning title was not recognized; please open an issue so the keyword rules can be updated.
-- **`last_fetch_local` unchanged for a long time**: HKO keeps answering `304 Not Modified`, meaning the warnings have not changed. This is normal.
-- **`sensor.hko_weather_last_update` is `unknown`**: the RSS `pubDate` and the HTTP `Last-Modified` header were missing or could not be parsed. Check the logged warning.
 
 ## License
 
