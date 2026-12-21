@@ -102,6 +102,7 @@ The coordinator polls the HKO RSS feed every **60 seconds** with a conditional r
 
 - **`304 Not Modified`**: the cached data is reused and the XML is skipped; `hko_published` and `last_fetch_local` stay unchanged, and sensors remain available.
 - **`200 OK`**: warnings, `pubDate`, and validators are re-parsed, and `last_fetch_local` is updated.
+- **Stale-validator guard**: after 2 consecutive `304` responses the next poll is sent without conditional headers, so cached warnings are refreshed at least every 3 minutes.
 
 Warning changes are reflected within one minute at most.
 

@@ -278,6 +278,70 @@ class TestConditionalGet(unittest.TestCase):
             cache.handle_response(304, {}, None, "t1")
 
 
+class TestCancelTransition(unittest.TestCase):
+    MONSOON_XML = (
+        "<rss><channel><pubDate>Mon, 21 Dec 2026 00:00:00 +0800</pubDate>"
+        "<item><title>Strong Monsoon Signal issued "
+        "(16:20 HKT 20/12/2026) </title></item>"
+        "<item><title>Cold Weather Warning issued "
+        "(11:45 HKT 19/12/2026) </title></item>"
+        "</channel></rss>"
+    )
+    CANCEL_XML = (
+        "<rss><channel><pubDate>Mon, 21 Dec 2026 07:05:00 +0800</pubDate>"
+        "<item><title>Cold Weather Warning issued "
+        "(11:45 HKT 19/12/2026) </title></item>"
+        "</channel></rss>"
+    )
+
+    def _state(self, cache, key):
+        return const.resolve_state(BY_KEY[key], cache.titles)
+
+    def test_200_cancel_feed_clears_monsoon_state(self):
+        cache = const.ConditionalFeedCache()
+        cache.handle_response(
+            200, {"ETag": '"a"', "Last-Modified": "Mon, 21 Dec 2026 00:00:00 GMT"},
+            self.MONSOON_XML, "t1",
+        )
+        self.assertEqual(self._state(cache, "strong_monsoon"), "active")
+        self.assertEqual(self._state(cache, "cold"), "active")
+
+        cache.handle_response(
+            200, {"ETag": '"b"', "Last-Modified": "Sun, 20 Dec 2026 23:05:00 GMT"},
+            self.CANCEL_XML, "t2",
+        )
+        self.assertEqual(self._state(cache, "strong_monsoon"), "none")
+        self.assertEqual(self._state(cache, "cold"), "active")
+
+    def test_stale_304_cycle_forces_unconditional_refresh(self):
+        cache = const.ConditionalFeedCache()
+        cache.handle_response(
+            200, {"ETag": '"a"', "Last-Modified": "Mon, 21 Dec 2026 00:00:00 GMT"},
+            self.MONSOON_XML, "t1",
+        )
+        for _ in range(const.MAX_CONSECUTIVE_304):
+            self.assertTrue(cache.request_headers())
+            cache.handle_response(
+                304, {"ETag": '"a"', "Last-Modified": "Mon, 21 Dec 2026 00:00:00 GMT"},
+                None, "t2",
+            )
+        # Validators are stuck, so the next poll must ask for a full body.
+        self.assertEqual(cache.request_headers(), {})
+        cache.handle_response(
+            200, {"ETag": '"b"', "Last-Modified": "Mon, 21 Dec 2026 07:05:00 GMT"},
+            self.CANCEL_XML, "t3",
+        )
+        self.assertEqual(self._state(cache, "strong_monsoon"), "none")
+
+    def test_200_resets_consecutive_304_counter(self):
+        cache = const.ConditionalFeedCache()
+        cache.handle_response(200, {"ETag": '"a"'}, self.MONSOON_XML, "t1")
+        cache.handle_response(304, {"ETag": '"a"'}, None, "t2")
+        cache.handle_response(200, {"ETag": '"a"'}, self.MONSOON_XML, "t3")
+        self.assertEqual(cache.consecutive_304, 0)
+        self.assertEqual(cache.request_headers(), {"If-None-Match": '"a"'})
+
+
 class TestPublishedTimestamp(unittest.TestCase):
     PUBDATE_XML = (
         "<rss><channel><pubDate>Wed, 09 Dec 2026 08:00:38 +0800</pubDate>"

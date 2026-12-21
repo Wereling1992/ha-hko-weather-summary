@@ -22,6 +22,10 @@ HKO_RSS_URL = "https://rss.weather.gov.hk/rss/WeatherWarningSummaryv2.xml"
 # Fixed automatic polling: every 60 seconds with HTTP conditional GET.
 POLL_INTERVAL = timedelta(seconds=60)
 
+# Force an unconditional GET after this many consecutive 304 responses so a
+# stale validator or caching proxy cannot pin cached warnings forever.
+MAX_CONSECUTIVE_304 = 2
+
 NONE = "none"
 ACTIVE = "active"
 
@@ -295,9 +299,12 @@ class ConditionalFeedCache:
     published_source: str | None = None
     last_fetch_local: str | None = None
     has_data: bool = False
+    consecutive_304: int = 0
 
     def request_headers(self) -> dict[str, str]:
         """Build conditional request headers from the cached validators."""
+        if self.consecutive_304 >= MAX_CONSECUTIVE_304:
+            return {}
         headers: dict[str, str] = {}
         if self.etag:
             headers["If-None-Match"] = self.etag
@@ -326,6 +333,7 @@ class ConditionalFeedCache:
                 self.etag = etag
             if last_modified:
                 self.last_modified = last_modified
+            self.consecutive_304 += 1
             return self
 
         if status == 200:
@@ -337,6 +345,7 @@ class ConditionalFeedCache:
             self.last_modified = _header(headers, "Last-Modified")
             self.last_fetch_local = now_iso
             self.has_data = True
+            self.consecutive_304 = 0
             return self
 
         raise ValueError(f"Unexpected HTTP status {status} from HKO RSS feed")

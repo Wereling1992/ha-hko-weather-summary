@@ -102,6 +102,7 @@ Coordinator 每 **60 秒** 向 HKO RSS 發一次 conditional request，帶上 `I
 
 - **`304 Not Modified`**：沿用快取資料，唔會重新解析 XML；`hko_published` 同 `last_fetch_local` 不變，sensor 保持 available。
 - **`200 OK`**：重新解析警告、`pubDate` 同 validators，並更新 `last_fetch_local`。
+- **防 stale validator**：連續 2 次收到 `304` 後，下一次輪詢會唔帶 conditional headers，確保快取警告最少每 3 分鐘刷新一次。
 
 警告變動最遲一分鐘內反映。
 
