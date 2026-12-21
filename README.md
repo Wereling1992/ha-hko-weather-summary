@@ -16,7 +16,7 @@ Documentation is also available in [繁體中文](README.zh-HK.md).
 ## Features
 
 - **All 11 warnings, always on**: every warning type is exposed as an `enum` sensor with a fixed entity ID.
-- **60-second updates**: the feed is checked every 60 seconds, so new warnings appear within a minute.
+- **60-second updates**: the feed is checked every 60 seconds, so new warnings normally appear within a minute.
 - **Single device page**: one device, *HKO Weather Warning Summary* (manufacturer: Hong Kong Observatory), lists all 12 entities.
 - **Publish-time sensor**: a diagnostic *Last Update* sensor reports the time the HKO feed was last published, taken from the RSS `pubDate` or the HTTP `Last-Modified` header.
 
@@ -49,27 +49,27 @@ Go to **Settings → Devices & Services → Add Integration**, search for **HKO 
 
 ### Warning sensors (11)
 
-All warning sensors are `device_class: enum` sensors created at setup time; entity IDs are fixed.
+All warning sensors are `device_class: enum` sensors created at setup time; entity IDs are fixed and include the device name prefix (`sensor.hko_weather_warning_summary_…`).
 
 | Entity | States (`native_value`) |
 |---|---|
-| `sensor.hko_weather_typhoon_signal` | `none`, `standby_1`, `strong_wind_3`, `no_8_ne`, `no_8_nw`, `no_8_se`, `no_8_sw`, `no_9`, `no_10` |
-| `sensor.hko_weather_rainstorm` | `none`, `amber`, `red`, `black` |
-| `sensor.hko_weather_fire_danger` | `none`, `yellow`, `red` |
-| `sensor.hko_weather_flooding` | `none`, `active` |
-| `sensor.hko_weather_thunderstorm` | `none`, `active` |
-| `sensor.hko_weather_landslip` | `none`, `active` |
-| `sensor.hko_weather_strong_monsoon` | `none`, `active` |
-| `sensor.hko_weather_frost` | `none`, `active` |
-| `sensor.hko_weather_cold` | `none`, `active` |
-| `sensor.hko_weather_very_hot` | `none`, `active` |
-| `sensor.hko_weather_tsunami` | `none`, `active` |
+| `sensor.hko_weather_warning_summary_typhoon_signal` | `none`, `standby_1`, `strong_wind_3`, `no_8_ne`, `no_8_nw`, `no_8_se`, `no_8_sw`, `no_9`, `no_10` |
+| `sensor.hko_weather_warning_summary_rainstorm` | `none`, `amber`, `red`, `black` |
+| `sensor.hko_weather_warning_summary_fire_danger` | `none`, `yellow`, `red` |
+| `sensor.hko_weather_warning_summary_flooding_in_northern_new_territories` | `none`, `active` |
+| `sensor.hko_weather_warning_summary_thunderstorm` | `none`, `active` |
+| `sensor.hko_weather_warning_summary_landslip` | `none`, `active` |
+| `sensor.hko_weather_warning_summary_strong_monsoon` | `none`, `active` |
+| `sensor.hko_weather_warning_summary_frost` | `none`, `active` |
+| `sensor.hko_weather_warning_summary_cold` | `none`, `active` |
+| `sensor.hko_weather_warning_summary_very_hot` | `none`, `active` |
+| `sensor.hko_weather_warning_summary_tsunami` | `none`, `active` |
 
 ### Last Update Sensor (Diagnostic)
 
 | Entity | Details |
 |---|---|
-| `sensor.hko_weather_last_update` | `device_class: timestamp`, `entity_category: diagnostic` |
+| `sensor.hko_weather_warning_summary_last_update` | `device_class: timestamp`, `entity_category: diagnostic` |
 
 The timestamp is resolved in this order:
 
@@ -102,9 +102,9 @@ The coordinator polls the HKO RSS feed every **60 seconds** with a conditional r
 
 - **`304 Not Modified`**: the cached data is reused and the XML is skipped; `hko_published` and `last_fetch_local` stay unchanged, and sensors remain available.
 - **`200 OK`**: warnings, `pubDate`, and validators are re-parsed, and `last_fetch_local` is updated.
-- **Stale-validator guard**: after 2 consecutive `304` responses the next poll is sent without conditional headers, so cached warnings are refreshed at least every 3 minutes.
+- **Stale-validator guard**: after 2 consecutive `304` responses the next poll is sent without conditional headers, so cached warnings are refreshed within 3 minutes in the worst case.
 
-Warning changes are reflected within one minute at most.
+Under normal conditions, warning changes are reflected within one minute. When the stale-validator guard is triggered (after 2 consecutive `304` responses), a change can take up to 3 minutes to appear.
 
 ## Automation Examples
 
@@ -115,7 +115,7 @@ automation:
   - alias: "HKO signal no. 8 notification"
     trigger:
       - platform: state
-        entity_id: sensor.hko_weather_typhoon_signal
+        entity_id: sensor.hko_weather_warning_summary_typhoon_signal
         to: "no_8_ne"
     action:
       - service: notify.notify
@@ -130,7 +130,7 @@ automation:
   - alias: "HKO black rainstorm notification"
     trigger:
       - platform: state
-        entity_id: sensor.hko_weather_rainstorm
+        entity_id: sensor.hko_weather_warning_summary_rainstorm
         to: "black"
     action:
       - service: notify.notify
@@ -143,7 +143,7 @@ automation:
 - **Sensors unavailable**: check that the network can reach the HKO RSS URL.
 - **States do not match the feed**: a new or unusual HKO warning title was not recognized; please open an issue so the keyword rules can be updated.
 - **`last_fetch_local` unchanged for a long time**: HKO keeps answering `304 Not Modified`, meaning the warnings have not changed. This is normal.
-- **`sensor.hko_weather_last_update` is `unknown`**: the RSS `pubDate` and the HTTP `Last-Modified` header were missing or could not be parsed. Check the logged warning.
+- **`sensor.hko_weather_warning_summary_last_update` is `unknown`**: the RSS `pubDate` and the HTTP `Last-Modified` header were missing or could not be parsed. Check the logged warning.
 
 Enable debug logging for the integration:
 

@@ -16,7 +16,7 @@ English documentation: [README.md](README.md).
 ## 功能
 
 - **11 個警告全日顯示**：每種警告都係一個 `enum` sensor，entity ID 固定。
-- **每 60 秒更新**：每 60 秒檢查一次數據源，新警告最遲一分鐘內反映。
+- **每 60 秒更新**：每 60 秒檢查一次數據源，新警告正常情況下最遲一分鐘內反映。
 - **單一 device 頁面**：一個 device *HKO Weather Warning Summary*（manufacturer: Hong Kong Observatory）列出全部 12 個 entity。
 - **發佈時間 sensor**：診斷用 *Last Update* sensor 顯示 HKO 數據最後發佈時間，取自 RSS `pubDate` 或 HTTP `Last-Modified` header。
 
@@ -49,27 +49,27 @@ English documentation: [README.md](README.md).
 
 ### 警告 sensor（11 個）
 
-全部警告 sensor 都係 `device_class: enum` sensor，設定時一次建立，entity ID 固定。
+全部警告 sensor 都係 `device_class: enum` sensor，設定時一次建立，entity ID 固定並帶 device name 前綴（`sensor.hko_weather_warning_summary_…`）。
 
 | Entity | 狀態（`native_value`） |
 |---|---|
-| `sensor.hko_weather_typhoon_signal` | `none`, `standby_1`, `strong_wind_3`, `no_8_ne`, `no_8_nw`, `no_8_se`, `no_8_sw`, `no_9`, `no_10` |
-| `sensor.hko_weather_rainstorm` | `none`, `amber`, `red`, `black` |
-| `sensor.hko_weather_fire_danger` | `none`, `yellow`, `red` |
-| `sensor.hko_weather_flooding` | `none`, `active` |
-| `sensor.hko_weather_thunderstorm` | `none`, `active` |
-| `sensor.hko_weather_landslip` | `none`, `active` |
-| `sensor.hko_weather_strong_monsoon` | `none`, `active` |
-| `sensor.hko_weather_frost` | `none`, `active` |
-| `sensor.hko_weather_cold` | `none`, `active` |
-| `sensor.hko_weather_very_hot` | `none`, `active` |
-| `sensor.hko_weather_tsunami` | `none`, `active` |
+| `sensor.hko_weather_warning_summary_typhoon_signal` | `none`, `standby_1`, `strong_wind_3`, `no_8_ne`, `no_8_nw`, `no_8_se`, `no_8_sw`, `no_9`, `no_10` |
+| `sensor.hko_weather_warning_summary_rainstorm` | `none`, `amber`, `red`, `black` |
+| `sensor.hko_weather_warning_summary_fire_danger` | `none`, `yellow`, `red` |
+| `sensor.hko_weather_warning_summary_flooding_in_northern_new_territories` | `none`, `active` |
+| `sensor.hko_weather_warning_summary_thunderstorm` | `none`, `active` |
+| `sensor.hko_weather_warning_summary_landslip` | `none`, `active` |
+| `sensor.hko_weather_warning_summary_strong_monsoon` | `none`, `active` |
+| `sensor.hko_weather_warning_summary_frost` | `none`, `active` |
+| `sensor.hko_weather_warning_summary_cold` | `none`, `active` |
+| `sensor.hko_weather_warning_summary_very_hot` | `none`, `active` |
+| `sensor.hko_weather_warning_summary_tsunami` | `none`, `active` |
 
 ### Last Update sensor（診斷）
 
 | Entity | 詳情 |
 |---|---|
-| `sensor.hko_weather_last_update` | `device_class: timestamp`、`entity_category: diagnostic` |
+| `sensor.hko_weather_warning_summary_last_update` | `device_class: timestamp`、`entity_category: diagnostic` |
 
 時間依以下次序解析：
 
@@ -102,9 +102,9 @@ Coordinator 每 **60 秒** 向 HKO RSS 發一次 conditional request，帶上 `I
 
 - **`304 Not Modified`**：沿用快取資料，唔會重新解析 XML；`hko_published` 同 `last_fetch_local` 不變，sensor 保持 available。
 - **`200 OK`**：重新解析警告、`pubDate` 同 validators，並更新 `last_fetch_local`。
-- **防 stale validator**：連續 2 次收到 `304` 後，下一次輪詢會唔帶 conditional headers，確保快取警告最少每 3 分鐘刷新一次。
+- **防 stale validator**：連續 2 次收到 `304` 後，下一次輪詢會唔帶 conditional headers，確保快取警告最壞 3 分鐘內刷新一次。
 
-警告變動最遲一分鐘內反映。
+正常情況下，警告變動最遲一分鐘內反映；只有防 stale-validator 防禦觸發時（連續 2 次收到 `304` 後），變動最壞要等 3 分鐘先反映。
 
 ## 自動化範例
 
@@ -115,7 +115,7 @@ automation:
   - alias: "HKO 八號風球通知"
     trigger:
       - platform: state
-        entity_id: sensor.hko_weather_typhoon_signal
+        entity_id: sensor.hko_weather_warning_summary_typhoon_signal
         to: "no_8_ne"
     action:
       - service: notify.notify
@@ -130,7 +130,7 @@ automation:
   - alias: "HKO 黑色暴雨通知"
     trigger:
       - platform: state
-        entity_id: sensor.hko_weather_rainstorm
+        entity_id: sensor.hko_weather_warning_summary_rainstorm
         to: "black"
     action:
       - service: notify.notify
@@ -143,7 +143,7 @@ automation:
 - **Sensor unavailable**：檢查網絡係咪連得到 HKO RSS URL。
 - **狀態同數據源唔符**：HKO 有新或特別嘅警告標題未被識別，請開 issue 等我更新關鍵字規則。
 - **`last_fetch_local` 長時間不變**：HKO 一直回 `304 Not Modified`，即警告內容冇變，屬正常。
-- **`sensor.hko_weather_last_update` 係 `unknown`**：RSS 冇 `pubDate`、HTTP 又冇 `Last-Modified`，或者時間格式無法解析，睇 log 嘅 warning。
+- **`sensor.hko_weather_warning_summary_last_update` 係 `unknown`**：RSS 冇 `pubDate`、HTTP 又冇 `Last-Modified`，或者時間格式無法解析，睇 log 嘅 warning。
 
 啟用整合 debug logging：
 
