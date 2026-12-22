@@ -29,6 +29,10 @@ MAX_CONSECUTIVE_304 = 2
 NONE = "none"
 ACTIVE = "active"
 
+# A title containing any of these is an invalidation notice, not an active
+# warning (e.g. "Cold Weather Warning cancelled (09:45 HKT 22/12/2026)").
+CANCEL_KEYWORDS: tuple[str, ...] = ("cancel", "no longer in force")
+
 
 @dataclass(frozen=True)
 class StateRule:
@@ -194,10 +198,18 @@ def parse_titles(xml_data: str) -> list[str]:
     return titles
 
 
+def is_cancellation_title(title: str) -> bool:
+    """Return True when a title is an invalidation notice."""
+    lowered = title.lower()
+    return any(keyword in lowered for keyword in CANCEL_KEYWORDS)
+
+
 def is_warning_active(keywords: tuple[str, ...], titles: list[str]) -> bool:
-    """Return True when any title contains all keywords."""
+    """Return True when any non-cancellation title contains all keywords."""
     return any(
-        all(keyword in title.lower() for keyword in keywords) for title in titles
+        all(keyword in title.lower() for keyword in keywords)
+        for title in titles
+        if not is_cancellation_title(title)
     )
 
 

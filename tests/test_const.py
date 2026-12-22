@@ -195,6 +195,54 @@ class TestFlooding(unittest.TestCase):
         )
 
 
+class TestCancellationNotices(unittest.TestCase):
+    COLD_CANCEL_XML = (
+        "<rss><channel><pubDate>Tue, 22 Dec 2026 09:45:39 +0800</pubDate>"
+        "<item><title><![CDATA[Cold Weather Warning cancelled "
+        "(09:45 HKT 22/12/2026) ]]></title></item>"
+        "</channel></rss>"
+    )
+
+    def _states(self, titles):
+        return {
+            definition.key: const.resolve_state(definition, titles)
+            for definition in const.WARNING_SENSORS
+        }
+
+    def test_cancel_only_feed_leaves_all_sensors_none(self):
+        titles = const.parse_titles(self.COLD_CANCEL_XML)
+        self.assertEqual(
+            titles, ["Cold Weather Warning cancelled (09:45 HKT 22/12/2026)"]
+        )
+        states = self._states(titles)
+        self.assertEqual(states["cold"], "none")
+        self.assertEqual({k: v for k, v in states.items() if v != "none"}, {})
+
+    def test_in_force_title_still_activates_cold(self):
+        titles = ["Cold Weather Warning is in force"]
+        self.assertEqual(const.resolve_state(BY_KEY["cold"], titles), "active")
+
+    def test_mixed_active_and_cancelled_titles_are_independent(self):
+        titles = [
+            "Amber Rainstorm Warning issued (10:00 HKT 22/12/2026)",
+            "Cold Weather Warning cancelled (09:45 HKT 22/12/2026)",
+        ]
+        states = self._states(titles)
+        self.assertEqual(states["rainstorm"], "amber")
+        self.assertEqual(states["cold"], "none")
+
+    def test_cancellation_wording_variants(self):
+        for title in (
+            "Cold Weather Warning cancelled (09:45 HKT 22/12/2026)",
+            "Cold Weather Warning canceled (09:45 HKT 22/12/2026)",
+            "Cold Weather Warning no longer in force",
+        ):
+            with self.subTest(title=title):
+                self.assertEqual(
+                    const.resolve_state(BY_KEY["cold"], [title]), "none"
+                )
+
+
 class TestConditionalGet(unittest.TestCase):
     def test_initial_cache_sends_no_conditional_headers(self):
         cache = const.ConditionalFeedCache()
