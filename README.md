@@ -106,7 +106,7 @@ The coordinator polls the HKO RSS feed every **60 seconds** with a conditional r
 
 Under normal conditions, warning changes are reflected within one minute. When the stale-validator guard is triggered (after 2 consecutive `304` responses), a change can take up to 3 minutes to appear.
 
-## Automation Examples
+## Automation Example
 
 Typhoon signal no. 8 notification:
 
